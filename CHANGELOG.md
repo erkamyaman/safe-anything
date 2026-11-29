@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Secrets: `secret.notion-token` now reports a token that comes right after an escaped newline,
+  tab or carriage return in a quoted string (`"line\nntn_..."`), using the same capture-group
+  approach as the other provider token rules (#255).
 - Secrets: `secret.dockerhub-token`, `secret.groq-key`, `secret.perplexity-key`,
   `secret.mailgun-key`, `secret.sendgrid-key`, and `secret.digitalocean-token` now report tokens
   that come right after an escaped newline, tab or carriage return in a quoted string
