@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Code: `code.insecure-random` matches its keywords only at the start of a name, after an
+  underscore or at a camelCase word, so `footprint` and `basalt` are no longer reported as
+  secrets (#262, #263 by @mamoun123121314).
 - Secrets: `secret.dockerhub-token`, `secret.groq-key`, `secret.perplexity-key`,
   `secret.mailgun-key`, `secret.sendgrid-key`, and `secret.digitalocean-token` now report tokens
   that come right after an escaped newline, tab or carriage return in a quoted string
