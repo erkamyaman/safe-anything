@@ -31,6 +31,7 @@
 .mcp.json:63 agent.mcp-plaintext-secret
 .mcp.json:69 agent.mcp-plaintext-secret
 .mcp.json:75 agent.mcp-plaintext-secret
+.mcp.json:75 secret.hardcoded-password
 .mcp.json:76 agent.mcp-plaintext-secret
 .mcp.json:5 agent.mcp-unpinned
 .mcp.json:7 agent.mcp-plaintext-secret
@@ -63,3 +64,6 @@ cline_mcp_settings.json:4 agent.mcp-insecure-url
 .config/zed/settings.json:8 agent.mcp-unpinned
 .mcp.json:89 agent.mcp-insecure-url
 .mcp.json:90 agent.mcp-insecure-url
+.mcp.json:94 agent.mcp-insecure-url
+.mcp.json:97 agent.mcp-insecure-url
+.gemini/settings.json:3 agent.mcp-insecure-url

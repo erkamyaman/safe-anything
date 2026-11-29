@@ -2,13 +2,73 @@
 
 ## Unreleased
 
+- Code: `code.insecure-random` matches its keywords only at the start of a name, after an
+  underscore or at a camelCase word, so `footprint` and `basalt` are no longer reported as
+  secrets (#262, #263 by @mamoun123121314).
+- Secrets: `secret.dockerhub-token`, `secret.groq-key`, `secret.perplexity-key`,
+  `secret.mailgun-key`, `secret.sendgrid-key`, and `secret.digitalocean-token` now report tokens
+  that come right after an escaped newline, tab or carriage return in a quoted string
+  (`"line\ndckr_pat_..."`, `"line\ngsk_..."`, etc.) (#252, #253, #254, #256, #257, #258, #261 by
+  @OnurrUgur).
+- Code: `code.sql-injection` now reads each string literal to its real closing quote in
+  JavaScript, TypeScript, PHP, Ruby and Go, so `"... WHERE name = '" + name + "'"` and PHP
+  `'... WHERE id = \'' . $id . '\''` are reported. It also reports Ruby `+` concatenation, Go
+  concatenation outside `Query`/`Exec` (`db.Prepare`, gorm `Raw`), PHP `(string)$x` casts, and
+  concatenated clauses passed to `whereRaw`, `where`, `literal`, `raw` and the like.
+  Placeholders, constants, numeric casts (`Number()`, `parseInt()`, `.to_i`, `strconv.Itoa`),
+  Go `%d` and known quoting helpers (`escapeIdentifier`, `escapeId`, `quoteIdentifier`,
+  `quote_column_name`, `pq.QuoteIdentifier`) stay quiet.
+- SARIF: `code.eval` rules are also tagged with the parent CWE-94 and `code.insecure-random` with
+  CWE-330, next to CWE-95 and CWE-338. `--list-rules --json` has them as `cwe_parent`; `cwe` is
+  unchanged.
+- Secrets: `secret.rubygems-token` now reports a key that comes right after an escaped newline,
+  tab or carriage return in a quoted string (`"line\nrubygems_..."`).
+- Secrets: `secret.grafana-token` now reports a token that comes right after an escaped newline,
+  tab or carriage return in a quoted string (`"line\nglsa_..."`).
+- Secrets: `secret.supabase-token` now reports a token that comes right after an escaped newline,
+  tab or carriage return in a quoted string (`"line\nsbp_..."`).
+- Secrets: `secret.pulumi-token` now reports a token that comes right after an escaped newline,
+  tab or carriage return in a quoted string (`"line\npul-..."`).
+- Secrets: `secret.npm-token` now reports a token that comes right after an escaped newline,
+  tab or carriage return in a quoted string (`"line\nnpm_..."`).
+- Code: `code.sql-injection` now also reports Scala triple-quoted interpolations on one line
+  (`s"""SELECT id FROM users WHERE id = $id"""`), while `sql"""..."""` stays quiet.
+- Agent: `agent.mcp-insecure-url` now also checks Gemini CLI's `httpUrl` field and plain
+  WebSocket (`ws://`) URLs, strips RFC 3986 userinfo (`user:pass@`) before checking the host so
+  URLs like `http://localhost:pass@evil.example` and `http://[::1]@evil.example` do not look local,
+  and treats `localhost` case-insensitively and before `?` or `#`.
+- Config: `config.remote-script` now reports a download piped into a shell that is named by its
+  path or started through `env` (`| /bin/bash`, `| /usr/bin/env bash`, `| env sh`), including
+  `sudo /bin/bash`.
+- Config: `config.remote-script` now reports process substitution into a shell
+  (`bash <(curl ...)`, `source <(curl ...)`, `. <(wget ...)`), while `diff <(curl ...)`,
+  `cat <(curl ...)` and `bash <(cat ...)` stay quiet.
+- Config: `config.remote-script` now reports `iex (irm ...)`,
+  `Invoke-Expression (Invoke-RestMethod ...)` and
+  `iex ((New-Object System.Net.WebClient).DownloadString(...))`, while
+  `iex (Get-Content ...)` stays quiet.
+- Code: `code.sql-injection` now reports Scala `s` and `f` interpolations in a query
+  (`s"SELECT id FROM users WHERE id = $id"`, `${id}`), in `.scala` and `.sc` files only. The
+  `sql"..."` interpolator (Slick, doobie), which binds its holes as parameters, and an escaped
+  `\$` stay quiet.
+- Secrets: `secret.linear-api-key` now reports a key that comes right after an escaped newline,
+  tab or carriage return in a quoted string (`"line\nlin_api_..."`).
+- Secrets: `secret.prefect-api-key` now reports a key that comes right after an escaped newline,
+  tab or carriage return in a quoted string (`"line\npnu_..."`).
+- Secrets: `secret.sentry-token` now reports a token that comes right after an escaped newline,
+  tab or carriage return in a quoted string (`"line\nsntryu_..."`), as the OpenRouter and New
+  Relic rules already did.
+- Dependencies: a binary `bun.lockb` is no longer named when a text `bun.lock` sits beside it in
+  the same folder; the text lockfile was already read, so the old binary one is not an unchecked
+  dependency.
 - Dependencies: a binary `bun.lockb` (bun before 1.2) is now named in the report
   (`Not checked, binary lockfile: bun.lockb. Run bun install --save-text-lockfile to write
   bun.lock.`). It used to be skipped without a word, which read like a clean result.
 - Secrets: `secret.openrouter-key` now reports a key that comes right after an escaped newline,
   tab or carriage return in a quoted string (`"line\nsk-or-v1-..."`).
 - Secrets: `secret.huggingface-token` now reports a token that comes right after an escaped
-  newline, tab or carriage return in a quoted string (`"line\nhf_..."`).
+  newline, tab or carriage return in a quoted string (`"line\nhf_..."`) (#251, #259 by
+  @mamoun123121314).
 - Code: `code.sql-injection` now reports Kotlin string templates in a query
   (`"SELECT id FROM users WHERE id = $id"`, `${id}`), in `.kt` and `.kts` files only. A positional
   placeholder (`$1`) and an escaped `\$` are not templates and stay quiet.
@@ -47,6 +107,12 @@
   matched name, so `connect(user="testuser", password="...")` and
   `{"env": "none", "password": "..."}` are reported, while a placeholder in the password's own
   value stays quiet.
+- Secrets: `secret.hardcoded-password` now also matches names where the secret word follows
+  `_`-separated words (`db_password`, `ADMIN_PWD`, `stripe_api_key`). The word still has to end
+  the name, so `password_hash` and `api_keys_count` stay quiet. It no longer runs on `.env` and
+  `.env.*` files, which `secret.env-file` and `secret.env-example-value` already cover, so a
+  committed `.env` is reported once and placeholders in `.env.example` stay quiet (#188, #195 by
+  @pranavarya007).
 - Secrets: `secret.env-file` and `secret.env-example-value` now also match variable names where
   `PASS` or `PWD` is a whole `_`-separated word (`DB_PASS`, `SMTP_PASS`, `PASS_FILE`, `MYSQL_PWD`),
   while keeping names like `PASSPORT_ID`, `BYPASS_CACHE` and `COMPASS_URL` quiet.

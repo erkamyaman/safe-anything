@@ -690,8 +690,25 @@ pub fn check(file: &FileInfo, src: &str, include_tests: bool) -> Vec<Finding> {
         {
             continue;
         }
-        for caps in c.re.captures_iter(src) {
+        let mut pos = 0;
+        while pos <= src.len() {
+            let Some(caps) = c.re.captures_at(src, pos) else {
+                break;
+            };
             let m = caps.get(0).expect("whole match");
+            let next_after_match = if m.end() > m.start() {
+                m.end()
+            } else if let Some(ch) = src[m.end()..].chars().next() {
+                m.end() + ch.len_utf8()
+            } else {
+                src.len() + 1
+            };
+            let next_after_start = if let Some(ch) = src[m.start()..].chars().next() {
+                m.start() + ch.len_utf8()
+            } else {
+                src.len() + 1
+            };
+            pos = next_after_match;
             // A name-only rule matches a variable name; what follows it on the line holds the
             // value. It is read at most once per line, so a long line with many names is not read
             // again for each of them.
@@ -714,6 +731,7 @@ pub fn check(file: &FileInfo, src: &str, include_tests: bool) -> Vec<Finding> {
                 continue;
             }
             if !secrets::plausible(c.rule.id, secret, &src[m.end()..]) {
+                pos = next_after_start;
                 continue;
             }
             // Record secret spans before suppression so an ignore marker silences the finding
@@ -1177,7 +1195,9 @@ mod tests {
         let pub_sec = ["VITE", "_ADMIN_SECRET"].concat();
         let overlap_public = format!("{pub_sec}=\"{gh1}\"\n");
         let found = check(&FileInfo::new("app.js"), &overlap_public, false);
-        assert_eq!(found.len(), 2);
+        // The name-only public rule, the GitHub token and `secret.hardcoded-password`
+        // (the name ends in `_SECRET`).
+        assert_eq!(found.len(), 3);
         for f in &found {
             assert_eq!(f.snippet, format!("{pub_sec}****"));
         }
@@ -1378,12 +1398,16 @@ mod tests {
             "{{\"mcpServers\":{{\"s\":{{\"env\":{{\"API_TOKEN\":\"{short_mb}\",\"DB_PASSWORD\":\"{long_mb}\"}}}}}}}}\n"
         );
         let found = check(&FileInfo::new(".mcp.json"), &prefix_leak_mcp, false);
-        assert_eq!(found.len(), 1);
-        assert!(
-            !found[0].snippet.contains(&short_mb),
-            "short multi-byte secret leaked via another secret's prefix: {}",
-            found[0].snippet
-        );
+        // `agent.mcp-plaintext-secret`, plus `secret.hardcoded-password` for `DB_PASSWORD`.
+        assert_eq!(found.len(), 2);
+        for f in &found {
+            assert!(
+                !f.snippet.contains(&short_mb),
+                "short multi-byte secret leaked via another secret's prefix in {}: {}",
+                f.rule,
+                f.snippet
+            );
+        }
 
         // Multi-line password assignment also masks a copy on the assignment's first line.
         let multiline_pw = format!("log(\"{pass}\"); password =\n  \"{pass}\";\n");
