@@ -1,0 +1,14 @@
+let out = Command::new("sh").arg("-c").arg(format!("ls {}", name)).output();
+let out = std::process::Command::new("bash").args(["-c", &cmd]).status();
+let out = Command::new("cmd.exe").arg("/C").arg(&line).spawn();
+let out = Command::new("git").args(["status"]).output();
+let out = Command::new("sh").arg("script.sh").output();
+let rows = sqlx::query(&format!("SELECT * FROM users WHERE name = '{}'", name));
+let rows = sqlx::query_as::<_, User>(&format!("SELECT * FROM users WHERE id = {id}"));
+conn.execute(&format!("DELETE FROM sessions WHERE user = '{}'", user), [])?;
+let rows = sqlx::query("SELECT * FROM users WHERE id = $1").bind(id);
+let rows = sqlx::query!("SELECT * FROM users WHERE id = $1", id);
+let msg = query(&format!("selected {} rows", n));
+let client = reqwest::Client::builder().danger_accept_invalid_certs(true).build();
+let tls = native_tls::TlsConnector::builder().danger_accept_invalid_hostnames(true).build();
+let client = reqwest::Client::builder().danger_accept_invalid_certs(false).build();

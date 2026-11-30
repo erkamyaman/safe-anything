@@ -130,3 +130,11 @@ web/sqli_concat.js:9 code.sql-injection
 web/sqli_concat.ts:1 code.sql-injection
 web/sqli_concat.ts:2 code.sql-injection
 web/sqli_concat.ts:3 code.sql-injection
+api/main.rs:1 code.command-injection
+api/main.rs:2 code.command-injection
+api/main.rs:3 code.command-injection
+api/main.rs:6 code.sql-injection
+api/main.rs:7 code.sql-injection
+api/main.rs:8 code.sql-injection
+api/main.rs:12 code.tls-verify-off
+api/main.rs:13 code.tls-verify-off

@@ -12,6 +12,9 @@ fn py(f: &FileInfo) -> bool {
 fn go(f: &FileInfo) -> bool {
     f.ext == "go"
 }
+fn rust(f: &FileInfo) -> bool {
+    f.ext == "rs"
+}
 fn jvm(f: &FileInfo) -> bool {
     f.ext_in(&["java", "kt", "scala", "groovy"])
 }
@@ -315,6 +318,15 @@ pub static RULES: &[Rule] = &[
     rule!(
         "code.command-injection",
         High,
+        rust,
+        r#"\bCommand::new\(\s*"(?:sh|bash|/bin/sh|/bin/bash|cmd|cmd\.exe)"\s*\)[^\n;]*?\.args?\(\s*(?:&?\[\s*|vec!\[\s*)?"(?:-c|/c|/C)""#,
+        None,
+        CMD_MSG,
+        CMD_FIX
+    ),
+    rule!(
+        "code.command-injection",
+        High,
         jvm,
         r#"Runtime\.getRuntime\(\)\.exec\(\s*(?:"[^"]*"\s*\+|[a-z_]\w*\s*\))"#,
         None,
@@ -427,6 +439,20 @@ pub static RULES: &[Rule] = &[
             r#"*"\s*\+\s*[A-Za-z_]"#
         ),
         Some(SQLI_SAFE_GO),
+        SQLI_MSG,
+        SQLI_FIX
+    ),
+    // `format!` builds the query text before the driver sees it. The `query!` macros of sqlx
+    // check and bind at compile time, and do not match `query\s*\(`.
+    rule!(
+        "code.sql-injection",
+        High,
+        rust,
+        concat!(
+            r#"\b(?:query|query_as|query_scalar|execute|prepare)\s*(?:::<[^>]*>\s*)?\(\s*&?\s*format!\(\s*r?#*"\s*"#,
+            kw!(dq!(multiline), esc_ws!())
+        ),
+        None,
         SQLI_MSG,
         SQLI_FIX
     ),
@@ -622,6 +648,15 @@ pub static RULES: &[Rule] = &[
         None,
         "TLS certificate checks are turned off, so anyone on the network can read or change the traffic.",
         "Keep verification on; for a private CA, pass its certificate (ca / verify=path) instead of disabling checks."
+    ),
+    rule!(
+        "code.tls-verify-off",
+        Medium,
+        rust,
+        r"\bdanger_accept_invalid_(?:certs|hostnames)\s*\(\s*true\s*\)",
+        None,
+        "TLS certificate checks are turned off, so anyone on the network can read or change the traffic.",
+        "Keep verification on; for a private CA, add its certificate to the client (add_root_certificate) instead of disabling checks."
     ),
     rule!(
         "code.weak-hash",

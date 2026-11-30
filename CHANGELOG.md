@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Code: Rust files are now checked. `code.command-injection` reports `Command::new("sh")` (also
+  `bash` and `cmd`) with `-c` or `/C` on the line, `code.sql-injection` reports `query`,
+  `query_as`, `query_scalar`, `execute` and `prepare` called with a `format!` SQL string, and
+  `code.tls-verify-off` reports `danger_accept_invalid_certs(true)` and
+  `danger_accept_invalid_hostnames(true)`. The `sqlx::query!` macros and bound parameters stay
+  quiet.
+
 ## 1.2.0 (2026-11-30)
 
 - The GitHub Action can run twice in one job, for example to scan two folders separately
