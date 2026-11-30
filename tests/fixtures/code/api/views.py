@@ -27,3 +27,7 @@ return redirect(request.args.get("next"))
 return redirect("/home")
 cur.execute("SELECT id\nFROM users WHERE id = %s" % uid)
 msg = "selected\n%d files" % count
+etag = hashlib.md5(data, usedforsecurity=False).hexdigest()
+pw_hash = hashlib.new("md5", password.encode()).hexdigest()
+digest = hashlib.new("sha256", data).hexdigest()
+sig = hashlib.new ("SHA1", payload).hexdigest()

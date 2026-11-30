@@ -5,6 +5,10 @@
 - Secrets: new critical rule `secret.terraform-token` for HCP Terraform (Terraform Cloud) API
   tokens (`<14 characters>.atlasv1.<60-70 characters>`), also right after an escaped newline in a
   quoted string (#269, #274 by @qwist1233-cpu).
+- Code: `code.weak-hash` no longer reports `hashlib.md5(..., usedforsecurity=False)` and
+  `hashlib.sha1(..., usedforsecurity=False)`, Python's own marker for a checksum or cache key,
+  and now reports `hashlib.new("md5", ...)` and `hashlib.new("sha1", ...)` (#268, #273 by
+  @qwist1233-cpu).
 - Code: `code.xss-inner-html` now skips assignments sanitized on the same line (`purify` or
   `sanitize`) and one-line static template literals without `${`, while `${...}` templates,
   concatenated templates, and multi-line templates stay reported.
