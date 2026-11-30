@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Secrets: new critical rule `secret.terraform-token` for HCP Terraform (Terraform Cloud) API
+  tokens (`<14 characters>.atlasv1.<60-70 characters>`), also right after an escaped newline in a
+  quoted string (#269).
 - The GitHub Action can run twice in one job, for example to scan two folders separately.
 - Code: `code.insecure-random` matches its keywords only at the start of a name, after an
   underscore or at a camelCase word, so `footprint` and `basalt` are no longer reported as

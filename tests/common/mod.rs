@@ -139,6 +139,11 @@ pub fn fake(name: &str) -> String {
             .to_uppercase(),
         "pulumi-token" => ["pu", "l-", &body(40, HEX)].concat(),
         "pulumi-upper" => ["pu", "l-", &body(40, HEX).to_uppercase()].concat(),
+        "terraform" => ["examp", "le0000exa", ".atlasv1.", &body(66, MIXED), "="].concat(),
+        "terraform-short" => ["examp", "le0000exa", ".atlasv1.", &body(59, MIXED)].concat(),
+        "terraform-short-prefix" => {
+            ["exam", "ple000exa", ".atlasv1.", &body(66, MIXED), "="].concat()
+        }
         "sentry" => ["sntr", "yu_", &body(64, HEX)].concat(),
         "newrelic" => ["NR", "AK-", &body(27, UPPER)].concat(),
         "newrelic-short" => ["NR", "AK-", &body(26, UPPER)].concat(),

@@ -179,6 +179,9 @@ pub fn plausible(id: &str, value: Option<&str>, after: &str) -> bool {
         "secret.dockerhub-token" | "secret.sendgrid-key" => {
             !after.starts_with(|c: char| c.is_ascii_alphanumeric() || "_-".contains(c))
         }
+        "secret.terraform-token" => {
+            !after.starts_with(|c: char| c.is_ascii_alphanumeric() || "_-=".contains(c))
+        }
         _ => true,
     }
 }
@@ -309,6 +312,12 @@ pub static RULES: &[Rule] = &[
         Critical,
         r"(?:\\[nrt]|\b)(pul-[a-f0-9]{40})\b",
         "A Pulumi access token is written in the file."
+    ),
+    secret!(
+        "secret.terraform-token",
+        Critical,
+        r"(?:\\[nrt]|\b)([A-Za-z0-9]{14}\.atlasv1\.[A-Za-z0-9_=\-]{60,70})",
+        "An HCP Terraform (Terraform Cloud) API token is written in the file."
     ),
     secret!(
         "secret.pypi-token",
@@ -967,6 +976,19 @@ mod tests {
     #[test]
     fn provider_tokens_after_json_escape() {
         let cases: &[(&str, String, String, &str)] = &[
+            (
+                "secret.terraform-token",
+                [
+                    "examp",
+                    "le0000exa",
+                    ".atlasv1.",
+                    &"Q7mZ2xK9pL4vR8tN3wB6yH1cF5jD0sG".repeat(3)[..69],
+                    "=",
+                ]
+                .concat(),
+                ["examp", "le0000exa", ".atlasv1.", "short"].concat(),
+                "a",
+            ),
             (
                 "secret.dockerhub-token",
                 [
