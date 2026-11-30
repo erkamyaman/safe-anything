@@ -266,6 +266,7 @@ fn deps() {
         ("crates.io", "smallvec", "1.0.0"),
         ("Packagist", "guzzlehttp/guzzle", "6.5.0"),
         ("Pub", "http", "0.13.2"),
+        ("SwiftURL", "github.com/vapor/vapor", "4.0.0"),
     ]);
     let options = safe_anything::Options {
         advisories: Some(Box::new(known)),
@@ -276,8 +277,9 @@ fn deps() {
     // gems in the `GIT` and `PATH` sections of rb/Gemfile.lock, and the editable
     // git checkout of `requests` in pipenv/Pipfile.lock. Only the gems in its two
     // `GEM` sections count. In bun/bun.lock the `ui@workspace:` and `debug@github:`
-    // entries are skipped the same way.
-    check_with("deps", options, Some(31));
+    // entries are skipped the same way. In swift/Package.resolved only `vapor` counts:
+    // the branch and bare-revision pins have no version, and the other two are local.
+    check_with("deps", options, Some(32));
 }
 
 /// Writes a package-lock.json listing `n` packages, padded with a long

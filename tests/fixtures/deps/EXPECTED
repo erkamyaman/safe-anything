@@ -11,3 +11,4 @@ yarn/yarn.lock:6 dependency.known-vulnerability
 py/poetry.lock:5 dependency.known-vulnerability
 pipenv/Pipfile.lock:22 dependency.known-vulnerability
 bun/bun.lock:20 dependency.known-vulnerability
+swift/Package.resolved:44 dependency.known-vulnerability

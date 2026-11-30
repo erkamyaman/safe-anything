@@ -61,6 +61,8 @@ api/views.py:22 code.unsafe-deserialization
 api/views.py:25 code.unsafe-deserialization
 api/views.py:26 code.open-redirect
 api/views.py:28 code.sql-injection
+api/views.py:31 code.weak-hash
+api/views.py:33 code.weak-hash
 api/views.py:4 code.command-injection
 api/views.py:7 code.command-injection
 api/views.py:9 code.unsafe-deserialization
