@@ -4,9 +4,13 @@
 
 - Code: `code.weak-hash` no longer reports `hashlib.md5(..., usedforsecurity=False)` and
   `hashlib.sha1(..., usedforsecurity=False)`, Python's own marker for a checksum or cache key,
-  and now reports `hashlib.new("md5", ...)` and `hashlib.new("sha1", ...)` (#268).
+  and now reports `hashlib.new("md5", ...)` and `hashlib.new("sha1", ...)` (#268, #273 by
+  @qwist1233-cpu).
 
-- The GitHub Action can run twice in one job, for example to scan two folders separately.
+## 1.2.0 (2026-11-30)
+
+- The GitHub Action can run twice in one job, for example to scan two folders separately
+  (#265, #266 by @jxnxts).
 - Code: `code.insecure-random` matches its keywords only at the start of a name, after an
   underscore or at a camelCase word, so `footprint` and `basalt` are no longer reported as
   secrets (#262, #263 by @mamoun123121314).
@@ -27,50 +31,52 @@
   CWE-330, next to CWE-95 and CWE-338. `--list-rules --json` has them as `cwe_parent`; `cwe` is
   unchanged.
 - Secrets: `secret.rubygems-token` now reports a key that comes right after an escaped newline,
-  tab or carriage return in a quoted string (`"line\nrubygems_..."`).
+  tab or carriage return in a quoted string (`"line\nrubygems_..."`) (#250 by @pranavarya007).
 - Secrets: `secret.grafana-token` now reports a token that comes right after an escaped newline,
-  tab or carriage return in a quoted string (`"line\nglsa_..."`).
+  tab or carriage return in a quoted string (`"line\nglsa_..."`) (#249 by @pranavarya007).
 - Secrets: `secret.supabase-token` now reports a token that comes right after an escaped newline,
-  tab or carriage return in a quoted string (`"line\nsbp_..."`).
+  tab or carriage return in a quoted string (`"line\nsbp_..."`) (#248 by @pranavarya007).
 - Secrets: `secret.pulumi-token` now reports a token that comes right after an escaped newline,
-  tab or carriage return in a quoted string (`"line\npul-..."`).
+  tab or carriage return in a quoted string (`"line\npul-..."`) (#247 by @pranavarya007).
 - Secrets: `secret.npm-token` now reports a token that comes right after an escaped newline,
-  tab or carriage return in a quoted string (`"line\nnpm_..."`).
+  tab or carriage return in a quoted string (`"line\nnpm_..."`) (#246 by @pranavarya007).
 - Code: `code.sql-injection` now also reports Scala triple-quoted interpolations on one line
-  (`s"""SELECT id FROM users WHERE id = $id"""`), while `sql"""..."""` stays quiet.
+  (`s"""SELECT id FROM users WHERE id = $id"""`), while `sql"""..."""` stays quiet
+  (#244 by @mertdurukan).
 - Agent: `agent.mcp-insecure-url` now also checks Gemini CLI's `httpUrl` field and plain
   WebSocket (`ws://`) URLs, strips RFC 3986 userinfo (`user:pass@`) before checking the host so
   URLs like `http://localhost:pass@evil.example` and `http://[::1]@evil.example` do not look local,
-  and treats `localhost` case-insensitively and before `?` or `#`.
+  and treats `localhost` case-insensitively and before `?` or `#` (#235 by @brixtonpham).
 - Config: `config.remote-script` now reports a download piped into a shell that is named by its
   path or started through `env` (`| /bin/bash`, `| /usr/bin/env bash`, `| env sh`), including
-  `sudo /bin/bash`.
+  `sudo /bin/bash` (#230 by @r00tkrnl).
 - Config: `config.remote-script` now reports process substitution into a shell
   (`bash <(curl ...)`, `source <(curl ...)`, `. <(wget ...)`), while `diff <(curl ...)`,
-  `cat <(curl ...)` and `bash <(cat ...)` stay quiet.
+  `cat <(curl ...)` and `bash <(cat ...)` stay quiet (#230 by @r00tkrnl).
 - Config: `config.remote-script` now reports `iex (irm ...)`,
   `Invoke-Expression (Invoke-RestMethod ...)` and
   `iex ((New-Object System.Net.WebClient).DownloadString(...))`, while
-  `iex (Get-Content ...)` stays quiet.
+  `iex (Get-Content ...)` stays quiet (#230 by @r00tkrnl).
 - Code: `code.sql-injection` now reports Scala `s` and `f` interpolations in a query
   (`s"SELECT id FROM users WHERE id = $id"`, `${id}`), in `.scala` and `.sc` files only. The
   `sql"..."` interpolator (Slick, doobie), which binds its holes as parameters, and an escaped
-  `\$` stay quiet.
+  `\$` stay quiet (#228 by @shiwng).
 - Secrets: `secret.linear-api-key` now reports a key that comes right after an escaped newline,
-  tab or carriage return in a quoted string (`"line\nlin_api_..."`).
+  tab or carriage return in a quoted string (`"line\nlin_api_..."`) (#226 by @shiwng).
 - Secrets: `secret.prefect-api-key` now reports a key that comes right after an escaped newline,
-  tab or carriage return in a quoted string (`"line\npnu_..."`).
+  tab or carriage return in a quoted string (`"line\npnu_..."`) (#227 by @r00tkrnl).
 - Secrets: `secret.sentry-token` now reports a token that comes right after an escaped newline,
   tab or carriage return in a quoted string (`"line\nsntryu_..."`), as the OpenRouter and New
-  Relic rules already did.
+  Relic rules already did (#218, #225 by @mamoun123121314).
 - Dependencies: a binary `bun.lockb` is no longer named when a text `bun.lock` sits beside it in
   the same folder; the text lockfile was already read, so the old binary one is not an unchecked
-  dependency.
+  dependency (#223, #224 by @mamoun123121314).
 - Dependencies: a binary `bun.lockb` (bun before 1.2) is now named in the report
   (`Not checked, binary lockfile: bun.lockb. Run bun install --save-text-lockfile to write
-  bun.lock.`). It used to be skipped without a word, which read like a clean result.
+  bun.lock.`). It used to be skipped without a word, which read like a clean result
+  (#214 by @pranavarya007).
 - Secrets: `secret.openrouter-key` now reports a key that comes right after an escaped newline,
-  tab or carriage return in a quoted string (`"line\nsk-or-v1-..."`).
+  tab or carriage return in a quoted string (`"line\nsk-or-v1-..."`) (#213 by @pranavarya007).
 - Secrets: `secret.notion-token` now reports a token that comes right after an escaped
   newline, tab or carriage return in a quoted string (`"line\nntn_..."`) (#255, #260 by
   @mamoun123121314).
@@ -79,42 +85,45 @@
   @mamoun123121314).
 - Code: `code.sql-injection` now reports Kotlin string templates in a query
   (`"SELECT id FROM users WHERE id = $id"`, `${id}`), in `.kt` and `.kts` files only. A positional
-  placeholder (`$1`) and an escaped `\$` are not templates and stay quiet.
+  placeholder (`$1`) and an escaped `\$` are not templates and stay quiet (#212 by @pranavarya007).
 - Code: `code.sql-injection` now reports a Go query concatenated inside `db.Query`, `QueryRow` or
   `Exec` with an escaped newline, tab or carriage return before the next keyword
-  (`db.Query("SELECT id\nFROM users WHERE id = " + id)`), as the `fmt.Sprintf` form already did.
+  (`db.Query("SELECT id\nFROM users WHERE id = " + id)`), as the `fmt.Sprintf` form already did
+  (#211 by @pranavarya007).
 - Code: `code.sql-injection` now reports a Ruby query with an escaped newline, tab or carriage
-  return before the next keyword (`"SELECT id\nFROM users WHERE id = #{id}"`).
+  return before the next keyword (`"SELECT id\nFROM users WHERE id = #{id}"`)
+  (#210 by @pranavarya007).
 - Code: `code.sql-injection` now reports a PHP query with an escaped newline, tab or carriage
   return before the next keyword (`"SELECT id\nFROM users WHERE id = $id"`), in the interpolated
-  and the concatenated form.
+  and the concatenated form (#209 by @pranavarya007).
 - Code: `code.sql-injection` now reports a C# interpolated query with an escaped newline, tab or
   carriage return before the next keyword (`$"SELECT Id\nFROM Users WHERE Id = {id}"`), as the
-  concatenation form already did.
+  concatenation form already did (#208 by @pranavarya007).
 - Config: `config.remote-script` no longer reports a trailing `#` comment that shows a `| sh`
   shortcut after a safe command (`curl ... -o install.sh # or: curl ... | sh`), while still
-  reporting `#` inside quotes or words (`https://example.com/i.sh#v1`) and comments after the pipe.
+  reporting `#` inside quotes or words (`https://example.com/i.sh#v1`) and comments after the pipe
+  (#207 by @alboumKW).
 - Config: `config.remote-script` no longer reports a `#` comment line in shell and PowerShell
   scripts, Dockerfiles and Makefiles (`# Usage: curl -fsSL https://example.com/install.sh | bash`),
-  as it already did in workflows.
+  as it already did in workflows (#198 by @brixtonpham).
 - Secrets: `secret.env-file` and `secret.env-example-value` no longer report file paths starting
   with `/`, `./`, `../` or `~/` on variables ending in `_FILE`, `_PATH` or `_DIR` or named `PWD`
   (`POSTGRES_PASSWORD_FILE=/run/secrets/postgres_password`, `PRIVATE_KEY_PATH=./certs/server.key`,
   `PWD=/srv/app/releases/current`), while still reporting non-path values and `/`-prefixed secrets
-  on other secret variables.
+  on other secret variables (#190 by @brixtonpham).
 - Code: `code.sql-injection` no longer reports JavaScript and TypeScript tagged templates
   (``sql`SELECT * FROM users WHERE id = ${id}` ``, `Prisma.sql`, `prisma.$queryRaw`,
   ``sql<Row[]>`...` ``). The tag receives the values apart from the query text and binds them.
   An untagged template literal and a raw tag (`String.raw`, `sql.raw`, `sql.unsafe`) are still
-  reported.
+  reported (#196 by @pranavarya007).
 - Dependencies: `bun.lock` (bun's text lockfile, bun 1.2 and later) is read. A repository with
   only that lockfile used to report `0 packages checked against OSV.dev`. Workspace, git, file
-  and tarball entries are skipped, like in the other lockfiles.
+  and tarball entries are skipped, like in the other lockfiles (#197 by @pranavarya007).
 - Secrets: `secret.hardcoded-password` no longer lets a placeholder-like value elsewhere on the
   line hide a real password. The placeholder check now only looks at the value right after the
   matched name, so `connect(user="testuser", password="...")` and
   `{"env": "none", "password": "..."}` are reported, while a placeholder in the password's own
-  value stays quiet.
+  value stays quiet (#186 by @ghozali25).
 - Secrets: `secret.hardcoded-password` now also matches names where the secret word follows
   `_`-separated words (`db_password`, `ADMIN_PWD`, `stripe_api_key`). The word still has to end
   the name, so `password_hash` and `api_keys_count` stay quiet. It no longer runs on `.env` and
@@ -123,97 +132,111 @@
   @pranavarya007).
 - Secrets: `secret.env-file` and `secret.env-example-value` now also match variable names where
   `PASS` or `PWD` is a whole `_`-separated word (`DB_PASS`, `SMTP_PASS`, `PASS_FILE`, `MYSQL_PWD`),
-  while keeping names like `PASSPORT_ID`, `BYPASS_CACHE` and `COMPASS_URL` quiet.
+  while keeping names like `PASSPORT_ID`, `BYPASS_CACHE` and `COMPASS_URL` quiet
+  (#184 by @brixtonpham).
 - Secrets: new rule `secret.prefect-api-key` (critical) for Prefect API keys (`pnu_` followed by 36
-  letters and digits).
+  letters and digits) (#178 by @brixtonpham).
 - Secrets: new rule `secret.openrouter-key` (critical) for OpenRouter API keys (`sk-or-v1-` followed
-  by 64 lower-case hex characters).
+  by 64 lower-case hex characters) (#191 by @pranavarya007).
 - Secrets: new rule `secret.newrelic-key` (critical) for New Relic user API keys (`NRAK-` followed
-  by 27 upper-case letters and digits).
+  by 27 upper-case letters and digits) (#192 by @pranavarya007).
 - Secrets: new rule `secret.flyio-token` (critical) for Fly.io access tokens (`fo1_` followed by 43
-  letters, digits, `_` or `-`).
+  letters, digits, `_` or `-`) (#193 by @pranavarya007).
 - Report: the summary line says `Scanned 1 file` and `1 package checked against OSV.dev` for a
-  count of one; other counts stay plural.
+  count of one; other counts stay plural (#177 by @MaxonT).
 - Code: the JavaScript and Python patterns in `code.sql-injection` now also match escaped
   newlines, tabs and carriage returns (`\n`, `\t`, `\r`) inside quoted query strings
   (`db.query("SELECT id\nFROM users WHERE id = " + id)`,
-  `cur.execute("SELECT id\nFROM users WHERE id = %s" % uid)`).
+  `cur.execute("SELECT id\nFROM users WHERE id = %s" % uid)`) (#175 by @brixtonpham).
 - Code: the Java, Kotlin and C# concatenation patterns in `code.sql-injection` now also match
   escaped newlines, tabs and carriage returns (`\n`, `\t`, `\r`) inside quoted query strings
-  (`"SELECT id\nFROM users WHERE id = " + id`).
+  (`"SELECT id\nFROM users WHERE id = " + id`) (#194 by @pranavarya007).
 - Code: the Go `fmt.Sprintf` pattern in `code.sql-injection` now uses the same SQL clause keyword
   check (`SELECT ... FROM`, `INSERT INTO`, `UPDATE ... SET`, `DELETE FROM`) as the other SQL
   injection rules and also matches raw backtick query strings and escaped newlines or tabs
   (`"SELECT id\nFROM users WHERE id = %s"`), so ordinary messages starting with words like
   `"updated: %d nodes"`, `"selection is larger than %d bytes"`, `"Deletes %s"` or
   `"update check returned %d"` are no longer reported. `UPDATE` in every SQL injection rule now
-  also matches schema-qualified tables and aliases (`UPDATE public.users u SET`).
+  also matches schema-qualified tables and aliases (`UPDATE public.users u SET`)
+  (#173 by @brixtonpham).
 - Secrets: new rule `secret.heroku-key` (critical) for Heroku API keys (`HRKU-AA` followed by 58
-  letters, digits, `_` or `-`).
+  letters, digits, `_` or `-`) (#167 by @susheelg1197).
 - Secrets: new rule `secret.notion-token` (critical) for Notion integration tokens (`ntn_`
-  followed by 11 digits and 35 letters or digits).
+  followed by 11 digits and 35 letters or digits) (#166 by @2648782102).
 - Secrets: new rule `secret.perplexity-key` (critical) for Perplexity API keys (`pplx-`
-  followed by 48 letters and digits).
+  followed by 48 letters and digits) (#165 by @2648782102).
 - Secrets: new rule `secret.dockerhub-token` (critical) for Docker Hub personal access tokens
-  (`dckr_pat_` followed by 27 letters, digits, `_` or `-`).
+  (`dckr_pat_` followed by 27 letters, digits, `_` or `-`) (#164 by @brixtonpham).
 - Secrets: new rule `secret.age-key` (critical) for age private keys (`AGE-SECRET-KEY-1` and
   post-quantum `AGE-SECRET-KEY-PQ-1` followed by 58 upper-case Bech32 characters), which decrypt
-  every file encrypted to them, SOPS files included.
+  every file encrypted to them, SOPS files included (#158 by @bardrop, #176 by @CrowAleksito).
 - Secrets: when a line holds more than one secret or more than one finding, all secrets on that
   line are now masked in every finding on it (two tokens of one kind, tokens of different kinds, a
   token beside a `NEXT_PUBLIC_` or `VITE_` secret, another rule's finding on the same line such as
   `code.eval`, and MCP configs with several keys or JSON-escaped values on one line). Findings on
-  such lines get a new baseline hash and show once as new; run `--write-baseline` again.
+  such lines get a new baseline hash and show once as new; run `--write-baseline` again
+  (#160 by @alboumKW).
 - Secrets: new rule `secret.databricks-token` (critical) for Databricks personal access tokens (`dapi`
-  followed by 32 lowercase hex characters, optionally followed by `-` and one digit such as `-2`).
+  followed by 32 lowercase hex characters, optionally followed by `-` and one digit such as `-2`)
+  (#159 by @alboumKW).
 - Secrets: `secret.env-file` and `secret.env-example-value` now catch values followed by an inline
   `#` comment (quoted or unquoted), leaving the comment out of the masked snippet. A `#` inside an
   unquoted value with no space before it stays part of the value, and placeholders followed by a
-  comment (`your-key-here # set me`, `**************** # masked`) remain quiet.
+  comment (`your-key-here # set me`, `**************** # masked`) remain quiet
+  (#157 by @brixtonpham).
 - Secrets: `secret.gitlab-token` also finds GitLab deploy tokens (`gldt-` and 20 letters, digits, `_` or `-`)
-  and pipeline trigger tokens (`glptt-` and 40 lowercase hex).
+  and pipeline trigger tokens (`glptt-` and 40 lowercase hex) (#152 by @brixtonpham).
 - Secrets: `secret.slack-token` also finds Slack app-level tokens (`xapp-1-A0123...-1234567890123-` and
-  lowercase letters and digits), which let a Socket Mode app connect as the app. A bare `xapp-` stays quiet.
+  lowercase letters and digits), which let a Socket Mode app connect as the app. A bare `xapp-` stays quiet
+  (#150 by @Aadithya-kl).
 - Secrets: `secret.env-file` and `secret.env-example-value` stay on one line instead of matching
   across line breaks, so an empty assignment like `API_KEY=` followed by another variable is no
   longer reported, a blank line above a placeholder like `your-placeholder-key-here` no longer
   breaks placeholder skipping, and a real secret after a blank line is reported on its own line
-  instead of the blank line above it.
+  instead of the blank line above it (#149 by @brixtonpham).
 - Config and agent files: `remote-script` also reports a shell option with a value before `-c`
   (`bash -o pipefail -c "$(curl ...)"`, `sh -e -o nounset -c ...`) and sudo flags combined with a
   value flag in one word (`curl ... | sudo -Eu root bash`, `sudo -HEu "$USER" bash`,
   `sudo -ED"/tmp/build dir" sh`). `curl ... | sudo -uroot; bash` is no longer reported, since that
-  `bash` is a separate command.
+  `bash` is a separate command (#143 by @susheelg1197).
 - Config: `config.gha-script-injection` skips a commented-out workflow line like
   `# - run: echo "${{ github.event.pull_request.title }}"`. A `#` line inside a `run: |` or `script: |`
-  block is still reported, since the expression is filled in before the shell sees the comment.
+  block is still reported, since the expression is filled in before the shell sees the comment
+  (#141 by @Src-Bhavesh).
 - Config: `config.gha-script-injection` also checks `workflow_run` workflows, so
   `github.event.workflow_run.head_branch`, `.display_title`, `.head_commit.message` and the head commit's
   author and committer name and email pasted into a `run:` step are reported. Fields the triggering run
-  can't set, like `workflow_run.id`, `.conclusion` or `.repository.name`, are not.
+  can't set, like `workflow_run.id`, `.conclusion` or `.repository.name`, are not
+  (#127 by @natiixnt).
 - Dependencies: a lockfile over 2 MB is read again (up to 64 MB) instead of being skipped with "0 packages
   checked". A larger one is named in the report (`lockfiles_too_large` in JSON). npm, Composer and Pipfile
   lockfiles are also read in one pass, whatever their key order: 0.12 s instead of 4.3 s for a 3 MB
-  package-lock.json, 0.5 s for 60 MB.
+  package-lock.json, 0.5 s for 60 MB (#128 by @puretechteam).
 - Config: `config.weak-tls-version` reads Apache's `SSLProtocol` signs, so `all -SSLv3 -TLSv1 -TLSv1.1` is no
   longer reported, while `all -SSLv3` (TLS 1.0 still on) and `+TLSv1.1` still are. A plain name replaces the set
   so far, as Apache does, so `TLSv1.2 TLSv1` is reported and `TLSv1 TLSv1.2` is not. A line that names an old
-  version and goes on after a backslash, uses a `${VAR}` or has an unknown word is still reported.
+  version and goes on after a backslash, uses a `${VAR}` or has an unknown word is still reported
+  (#129 by @puretechteam).
 - Secrets: `secret.linear-api-key` finds Linear API keys (`lin_api_` and 40 letters and digits) and
-  `secret.postman-api-key` finds Postman API keys (`PMAK-`, 24 hex, `-`, 34 hex). Both are critical.
-- Secrets: new rule `secret.pulumi-token` (critical) for Pulumi access tokens (`pul-` followed by 40 lowercase hex characters).
+  `secret.postman-api-key` finds Postman API keys (`PMAK-`, 24 hex, `-`, 34 hex). Both are critical
+  (#130 by @puretechteam).
+- Secrets: new rule `secret.pulumi-token` (critical) for Pulumi access tokens (`pul-` followed by 40 lowercase hex characters)
+  (#131 by @Kiddo4993).
 - Config and agent: `remote-script` also reports `curl ... | sudo -E bash` (sudo with flags, as in NodeSource's
   install line) and a shell run on a downloaded script, `bash -c "$(curl ...)"` and its backtick form. `sudo tee`
   and a `$(curl ...)` only assigned to a variable stay quiet, as does `sudo -E tee bash` (tee runs, not bash).
   PowerShell's `iwr`, `Invoke-WebRequest`, `irm`, `Invoke-RestMethod`, `iex` and `Invoke-Expression`, and its
-  `curl` and `wget` aliases, match in any case, so `irm https://... | iex` is reported.
+  `curl` and `wget` aliases, match in any case, so `irm https://... | iex` is reported
+  (#132 by @puretechteam).
 - Build: the pinned `cookie` (0.18.3) and `time` (0.3.47) crates are updated for RUSTSEC-2026-0594 and
-  RUSTSEC-2026-0009. Neither was reachable from a scan.
+  RUSTSEC-2026-0009. Neither was reachable from a scan (#133 by @ujjwalD16).
 - Secrets: four new critical rules. `secret.sentry-token` finds Sentry user auth tokens (`sntryu_` and 64
   lowercase hex), `secret.supabase-token` Supabase access tokens (`sbp_` and 40 lowercase hex),
   `secret.grafana-token` Grafana service account tokens (`glsa_`, 32 letters or digits, `_`, 8 hex) and
-  `secret.doppler-token` Doppler personal tokens (`dp.pt.` and 43 letters or digits).
-- Secrets: new rule `secret.rubygems-token` (critical) for RubyGems API keys (`rubygems_` followed by 48 lowercase hex characters).
+  `secret.doppler-token` Doppler personal tokens (`dp.pt.` and 43 letters or digits)
+  (#144 by @Prashaxt).
+- Secrets: new rule `secret.rubygems-token` (critical) for RubyGems API keys (`rubygems_` followed by 48 lowercase hex characters)
+  (#151 by @brixtonpham).
 
 ## 1.1.0 (2026-11-25)
 
