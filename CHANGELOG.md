@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Code: `code.weak-hash` no longer reports `hashlib.md5(..., usedforsecurity=False)` and
+  `hashlib.sha1(..., usedforsecurity=False)`, Python's own marker for a checksum or cache key,
+  and now reports `hashlib.new("md5", ...)` and `hashlib.new("sha1", ...)` (#268).
+
 - The GitHub Action can run twice in one job, for example to scan two folders separately.
 - Code: `code.insecure-random` matches its keywords only at the start of a name, after an
   underscore or at a camelCase word, so `footprint` and `basalt` are no longer reported as
