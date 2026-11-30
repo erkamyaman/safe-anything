@@ -102,6 +102,7 @@ fn parser(name: &str) -> Option<Parser> {
         "composer.lock" => composer_lock,
         "pipfile.lock" => pipfile_lock,
         "pubspec.lock" => pubspec_lock,
+        "package.resolved" => package_resolved,
         n if n.starts_with("requirements") && n.ends_with(".txt") => requirements,
         _ => return None,
     })
@@ -529,6 +530,63 @@ fn pubspec_lock(file: &FileInfo, text: &str) -> Vec<Package> {
     out
 }
 
+/// Swift Package Manager's lockfile. Version 1 lists `object.pins` with a
+/// `repositoryURL`, versions 2 and 3 list `pins` with a `location`.
+fn package_resolved(file: &FileInfo, text: &str) -> Vec<Package> {
+    let Ok(json) = serde_json::from_str::<Value>(text) else {
+        return Vec::new();
+    };
+    let (pins, key) = match json.get("object") {
+        Some(object) => (object.get("pins"), "repositoryURL"),
+        None => (json.get("pins"), "location"),
+    };
+    let lines = Text::new(text);
+    let mut out = Vec::new();
+    let mut cursor = 0;
+    for p in pins.and_then(Value::as_array).into_iter().flatten() {
+        let Some(url) = p.get(key).and_then(Value::as_str) else {
+            continue;
+        };
+        let at = find_from(text, &mut cursor, &format!("\"{key}\""));
+        // A local package is not fetched, and a branch or a bare revision has no version.
+        let local = matches!(
+            p.get("kind").and_then(Value::as_str),
+            Some("localSourceControl" | "fileSystem")
+        );
+        let version = p.pointer("/state/version").and_then(Value::as_str);
+        if let (Some(v), false) = (version, local) {
+            out.push(pkg(
+                "SwiftURL",
+                &swift_url(url),
+                v,
+                file,
+                lines.line_of(find_after(text, at, "\"version\"")),
+            ));
+        }
+    }
+    out
+}
+
+/// The name OSV gives a Swift package: its URL without the scheme, the user and
+/// `.git`, so `git@github.com:vapor/vapor.git` is `github.com/vapor/vapor`.
+fn swift_url(url: &str) -> String {
+    let url = url.trim().trim_end_matches('/').trim_end_matches(".git");
+    let (scheme, rest) = match url.split_once("://") {
+        Some((_, rest)) => (true, rest),
+        None => (false, url),
+    };
+    let rest = match rest.split_once('@') {
+        Some((user, host)) if !user.contains('/') => host,
+        _ => rest,
+    };
+    if scheme {
+        rest.to_string()
+    } else {
+        // scp-like `host:path`
+        rest.replacen(':', "/", 1)
+    }
+}
+
 fn requirements(file: &FileInfo, text: &str) -> Vec<Package> {
     let mut out = Vec::new();
     for (i, line) in text.lines().enumerate() {
@@ -869,5 +927,108 @@ mod tests {
 \"node_modules/a\": {
 \"version\": \"2.0.0\"}}}";
         assert_eq!(npm(text), [("b".to_string(), 3), ("a".to_string(), 5)]);
+    }
+
+    fn swift(text: &str) -> Vec<(String, String, usize)> {
+        parse_lockfile(&FileInfo::new("Package.resolved"), text)
+            .into_iter()
+            .map(|p| (p.name, p.version, p.line))
+            .collect()
+    }
+
+    #[test]
+    fn swift_urls_are_named_as_osv_names_them() {
+        for url in [
+            "https://github.com/vapor/vapor.git",
+            "https://github.com/vapor/vapor",
+            "https://github.com/vapor/vapor/",
+            "http://github.com/vapor/vapor.git",
+            "ssh://git@github.com/vapor/vapor.git",
+            "git@github.com:vapor/vapor.git",
+            "github.com/vapor/vapor",
+        ] {
+            assert_eq!(swift_url(url), "github.com/vapor/vapor", "{url}");
+        }
+    }
+
+    #[test]
+    fn package_resolved_v1_reads_object_pins() {
+        let text = r#"{
+  "object": {
+    "pins": [
+      {
+        "package": "swift-nio",
+        "repositoryURL": "https://github.com/apple/swift-nio.git",
+        "state": {
+          "branch": "main",
+          "revision": "0000000000000000000000000000000000000000",
+          "version": null
+        }
+      },
+      {
+        "package": "vapor",
+        "repositoryURL": "https://github.com/vapor/vapor.git",
+        "state": {
+          "branch": null,
+          "revision": "0000000000000000000000000000000000000000",
+          "version": "4.0.0"
+        }
+      }
+    ]
+  },
+  "version": 1
+}"#;
+        assert_eq!(
+            swift(text),
+            [(
+                "github.com/vapor/vapor".to_string(),
+                "4.0.0".to_string(),
+                19
+            )]
+        );
+    }
+
+    #[test]
+    fn package_resolved_v2_and_v3_read_pins_and_skip_local_and_unversioned() {
+        for version in [2, 3] {
+            let text = format!(
+                r#"{{
+  "originHash" : "x",
+  "pins" : [
+    {{
+      "identity" : "local",
+      "kind" : "localSourceControl",
+      "location" : "/tmp/local",
+      "state" : {{ "revision" : "0", "version" : "1.0.0" }}
+    }},
+    {{
+      "identity" : "branch",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/a/branch.git",
+      "state" : {{ "branch" : "main", "revision" : "0" }}
+    }},
+    {{
+      "identity" : "vapor",
+      "kind" : "remoteSourceControl",
+      "location" : "git@github.com:vapor/vapor.git",
+      "state" : {{
+        "revision" : "0",
+        "version" : "4.0.0"
+      }}
+    }}
+  ],
+  "version" : {version}
+}}"#
+            );
+            assert_eq!(
+                swift(&text),
+                [(
+                    "github.com/vapor/vapor".to_string(),
+                    "4.0.0".to_string(),
+                    22
+                )],
+                "version {version}"
+            );
+        }
     }
 }

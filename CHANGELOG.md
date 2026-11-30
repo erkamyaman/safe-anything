@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Dependencies: `Package.resolved` is read (versions 1, 2 and 3), so the Swift packages of iOS
+  and macOS apps are checked against OSV.dev (`SwiftURL` ecosystem, named like
+  `github.com/vapor/vapor`). Pins on a branch or a bare revision and local packages are skipped.
+
 ## 1.2.0 (2026-11-30)
 
 - The GitHub Action can run twice in one job, for example to scan two folders separately

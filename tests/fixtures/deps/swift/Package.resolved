@@ -1,0 +1,49 @@
+{
+  "originHash" : "0000000000000000000000000000000000000000000000000000000000000000",
+  "pins" : [
+    {
+      "identity" : "swift-log",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-log.git",
+      "state" : {
+        "branch" : "main",
+        "revision" : "1111111111111111111111111111111111111111"
+      }
+    },
+    {
+      "identity" : "swift-nio",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-nio.git",
+      "state" : {
+        "revision" : "2222222222222222222222222222222222222222"
+      }
+    },
+    {
+      "identity" : "local-kit",
+      "kind" : "localSourceControl",
+      "location" : "/Users/dev/local-kit",
+      "state" : {
+        "revision" : "3333333333333333333333333333333333333333",
+        "version" : "4.0.0"
+      }
+    },
+    {
+      "identity" : "shared",
+      "kind" : "fileSystem",
+      "location" : "../shared",
+      "state" : {
+        "version" : "4.0.0"
+      }
+    },
+    {
+      "identity" : "vapor",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/vapor/vapor.git",
+      "state" : {
+        "revision" : "0000000000000000000000000000000000000000",
+        "version" : "4.0.0"
+      }
+    }
+  ],
+  "version" : 3
+}
