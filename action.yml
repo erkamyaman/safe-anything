@@ -49,8 +49,7 @@ runs:
         if [ "$VERSION" = latest ]; then
           VERSION=$(gh release view --repo erkamyaman/safe-anything --json tagName --jq .tagName)
         fi
-        dir="$RUNNER_TEMP/safe-anything"
-        mkdir -p "$dir"
+        dir=$(mktemp -d "$RUNNER_TEMP/safe-anything.XXXXXX")
         gh release download "$VERSION" --repo erkamyaman/safe-anything --pattern "*-${target}.*" --dir "$dir"
         cd "$dir"
         for f in *.tar.gz; do [ -e "$f" ] && tar xzf "$f"; done

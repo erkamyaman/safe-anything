@@ -9,6 +9,25 @@ permissions:
   contents: read
 
 jobs:
+  repeated-action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./
+        with:
+          path: docs
+          version: v1.1.0
+          offline: 'true'
+          fail-on: never
+          sarif: docs.sarif
+      - uses: ./
+        with:
+          path: scripts
+          version: v1.1.0
+          offline: 'true'
+          fail-on: never
+          sarif: scripts.sarif
+
   actionlint:
     runs-on: ubuntu-latest
     steps:
