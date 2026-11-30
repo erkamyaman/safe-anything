@@ -227,7 +227,9 @@ pub static RULES: &[Rule] = &[
         Medium,
         js,
         r"\.(?:inner|outer)HTML\s*\+?=[^=]",
-        Some(r#"(?:inner|outer)HTML\s*\+?=\s*(?:''|""|``|'[^'$+]*'\s*;?\s*$|"[^"$+]*"\s*;?\s*$)"#),
+        Some(
+            r#"^\.(?:inner|outer)HTML\s*\+?=\s*(?:(?:''|""|``|'(?:\\.|[^'\\$+])*'|"(?:\\.|[^"\\$+])*"|`(?:\\.|[^`\\$]|\$+(?:\\.|[^`${\\]))*\$*`)|(?:await\s+)?(?:[A-Za-z_$][\w$]*\.)*(?:[A-Za-z0-9_$]*_)?(?i:purify|sanitize|dompurify)[\w$]*(?:\.[A-Za-z_$][\w$]*)*(?:\s*\((?:[^()'"`]|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|\((?:[^()'"`]|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`)*\))*\))?)\s*(?:;|$|//)"#,
+        ),
         "HTML is written from a variable; if it holds user input, scripts run in the page (XSS).",
         "Use textContent for text, or sanitize the HTML with a library such as DOMPurify first."
     ),
@@ -627,8 +629,8 @@ pub static RULES: &[Rule] = &[
         "code.weak-hash",
         Low,
         code,
-        r#"createHash\(\s*['"](?:md5|sha1)['"]|hashlib\.(?:md5|sha1)\(|\b(?:md5|sha1)\.New\(\)|MessageDigest\.getInstance\(\s*"(?:MD5|SHA-?1)"|\b(?:md5|sha1)\s*\(\s*\$\w*(?:pass|pwd)"#,
-        None,
+        r#"createHash\(\s*['"](?:md5|sha1)['"]|hashlib\.(?:md5|sha1)\(|hashlib\.new\s*\(\s*['"](?i:md5|sha1)['"]|\b(?:md5|sha1)\.New\(\)|MessageDigest\.getInstance\(\s*"(?:MD5|SHA-?1)"|\b(?:md5|sha1)\s*\(\s*\$\w*(?:pass|pwd)"#,
+        Some(r"usedforsecurity\s*=\s*False\b"),
         "MD5 and SHA-1 are broken for security use (collisions; too fast for passwords).",
         "Use SHA-256 or better for integrity, and bcrypt, scrypt or Argon2 for passwords. Ignore if this is a non-security checksum."
     ),
@@ -1270,6 +1272,69 @@ mod tests {
             r##"q = "SELECT id\nFROM users WHERE id = ?""##,
         ] {
             assert!(!sqli(s), "unexpected code.sql-injection for: {s}");
+        }
+    }
+
+    #[test]
+    fn xss_inner_html_skips_sanitizers_and_static_templates() {
+        let f = FileInfo::new("view.js");
+        let xss = |s| {
+            check(&f, s, false)
+                .iter()
+                .any(|x| x.rule == "code.xss-inner-html")
+        };
+        for s in [
+            r#"el.innerHTML = userHtml;"#,
+            r#"el.outerHTML += html;"#,
+            r#"el.innerHTML = `<p>${name}</p>`;"#,
+            r#"el.innerHTML = `<p>$${name}</p>`;"#,
+            r#"el.innerHTML = `${name}`;"#,
+            r#"el.outerHTML += `<li>${item}</li>`;"#,
+            r#"el.innerHTML = `<b>hi</b>` + userHtml;"#,
+            r#"el.innerHTML = `<b>hi</b>` + userHtml; // comment"#,
+            "el.innerHTML = `\n  <p>${name}</p>\n`;",
+            r#"sanitizedEl.innerHTML = userHtml;"#,
+            r#"el.innerHTML = unsanitizedHtml;"#,
+            r#"el.innerHTML = notDOMPurify;"#,
+            r#"el.innerHTML = userHtml + sanitize(other);"#,
+            r#"el.innerHTML = sanitize(other) + userHtml;"#,
+            r#"el.innerHTML = userHtml; // TODO: sanitize"#,
+            r#"el.innerHTML = userHtml // TODO: sanitize"#,
+            r#"el.innerHTML = userHtml /* sanitize */"#,
+            r#"el.innerHTML = userHtml + "sanitize";"#,
+            r#"el.innerHTML = userHtml + 'purify';"#,
+            r#"el.innerHTML = userHtml + `sanitize`;"#,
+            r#"a.innerHTML = userHtml; b.innerHTML = sanitize(other);"#,
+            r#"b.innerHTML = sanitize(other); a.innerHTML = userHtml;"#,
+            r#"el.innerHTML = '\';' + userHtml;"#,
+            r#"el.innerHTML = "\";" + userHtml;"#,
+            r#"el.innerHTML = `\`;${userHtml}`;"#,
+        ] {
+            assert!(xss(s), "expected code.xss-inner-html for: {s}");
+        }
+        for s in [
+            r#"el.innerHTML = '';"#,
+            r#"el.innerHTML = "";"#,
+            r#"el.innerHTML = ``;"#,
+            r#"el.innerHTML = "<b>static</b>";"#,
+            r#"el.innerHTML = 'it\'s static';"#,
+            r#"el.innerHTML = `\`static\``;"#,
+            r#"a.innerHTML = sanitize(x); b.innerHTML = '';"#,
+            r#"el.innerHTML = DOMPurify.sanitize(html);"#,
+            r#"el.innerHTML = DOMPurify.sanitize("https://example.com");"#,
+            r#"el.innerHTML = sanitize(userHtml);"#,
+            r#"el.innerHTML = sanitizeHtml(userHtml);"#,
+            r#"el.innerHTML = html_sanitize(userHtml);"#,
+            r#"el.innerHTML = purify(userHtml);"#,
+            r#"el.outerHTML += DOMPurify.sanitize(item);"#,
+            r#"el.innerHTML = `<div class="row">loading</div>`;"#,
+            r#"el.innerHTML = `<div class="row">loading</div>`"#,
+            r#"el.innerHTML = `<div class="row">loading</div>`; // placeholder"#,
+            r#"el.innerHTML = `<span>$5</span>`;"#,
+            r#"el.innerHTML = `<span>cost: $$</span>`;"#,
+            r#"el.outerHTML += `<hr>`;"#,
+        ] {
+            assert!(!xss(s), "unexpected code.xss-inner-html for: {s}");
         }
     }
 }

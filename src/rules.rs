@@ -725,10 +725,17 @@ pub fn check(file: &FileInfo, src: &str, include_tests: bool) -> Vec<Finding> {
             {
                 continue;
             }
-            if let Some(unless) = &c.unless
-                && unless.is_match(text.line(line))
-            {
-                continue;
+            if let Some(unless) = &c.unless {
+                let haystack = if c.rule.id == "code.xss-inner-html" {
+                    text.line(line)
+                        .get(m.start() - text.line_start(line)..)
+                        .unwrap_or("")
+                } else {
+                    text.line(line)
+                };
+                if unless.is_match(haystack) {
+                    continue;
+                }
             }
             if !secrets::plausible(c.rule.id, secret, &src[m.end()..]) {
                 pos = next_after_start;

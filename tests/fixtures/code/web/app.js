@@ -41,3 +41,6 @@ const msg = "selected\n" + count + " files";
 db.query(String.raw`SELECT * FROM users WHERE id = ${id}`);
 const rows = await sql`SELECT * FROM users WHERE id = ${id}`;
 const typed = await sql<User[]>`SELECT * FROM users WHERE id = ${id}`;
+el.innerHTML = DOMPurify.sanitize(userInput);
+el.innerHTML = sanitize(userInput);
+el.innerHTML = `<div class="row">loading</div>`;
