@@ -30,3 +30,4 @@ msg = "selected\n%d files" % count
 etag = hashlib.md5(data, usedforsecurity=False).hexdigest()
 pw_hash = hashlib.new("md5", password.encode()).hexdigest()
 digest = hashlib.new("sha256", data).hexdigest()
+sig = hashlib.new ("SHA1", payload).hexdigest()
