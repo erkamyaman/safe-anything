@@ -1,7 +1,7 @@
 use std::fs::File;
-use std::io::Read;
+use std::io::{self, Read};
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use ignore::{WalkBuilder, WalkState};
 
@@ -47,9 +47,9 @@ fn skipped_by_name(info: &FileInfo) -> bool {
         || info.ext_in(BINARY_EXTS)
 }
 
-/// A file `read_text` could read. `None` from it means binary or unreadable.
 enum Contents {
     Text(Vec<u8>),
+    Binary,
     /// The file grew past the limit after its size was checked.
     TooLarge,
 }
@@ -57,24 +57,24 @@ enum Contents {
 /// Reads a file whose first 8 KB hold no zero byte. A binary file is left
 /// after those 8 KB instead of being read in full. `len` is the size from the
 /// file's metadata; a file that has grown past `max` since is reported as `TooLarge`.
-fn read_text(path: &Path, len: u64, max: u64) -> Option<Contents> {
+fn read_text(path: &Path, len: u64, max: u64) -> io::Result<Contents> {
     const HEAD: u64 = 8192;
-    let mut file = File::open(path).ok()?;
-    let mut bytes = Vec::with_capacity(usize::try_from(len.min(HEAD)).ok()?);
-    (&mut file).take(HEAD).read_to_end(&mut bytes).ok()?;
+    let mut file = File::open(path)?;
+    let mut bytes = Vec::with_capacity(len.min(HEAD) as usize);
+    (&mut file).take(HEAD).read_to_end(&mut bytes)?;
     if bytes.contains(&0) {
-        return None;
+        return Ok(Contents::Binary);
     }
     // Fewer than 8 KB means the end of the file was reached already.
     if bytes.len() as u64 == HEAD {
-        let rest = usize::try_from(len.min(max).saturating_sub(HEAD)).ok()?;
+        let rest = len.min(max).saturating_sub(HEAD) as usize;
         bytes.reserve(rest);
-        file.take(max + 1 - HEAD).read_to_end(&mut bytes).ok()?;
+        file.take(max + 1 - HEAD).read_to_end(&mut bytes)?;
         if bytes.len() as u64 > max {
-            return Some(Contents::TooLarge);
+            return Ok(Contents::TooLarge);
         }
     }
-    Some(Contents::Text(bytes))
+    Ok(Contents::Text(bytes))
 }
 
 pub struct Scanned {
@@ -88,7 +88,7 @@ pub struct Scanned {
     pub lockfiles_binary: Vec<String>,
 }
 
-pub fn scan_files(root: &Path, include_tests: bool) -> Scanned {
+pub fn scan_files(root: &Path, include_tests: bool) -> io::Result<Scanned> {
     let out = Mutex::new(Scanned {
         files: 0,
         findings: Vec::new(),
@@ -98,6 +98,7 @@ pub fn scan_files(root: &Path, include_tests: bool) -> Scanned {
         lockfiles_binary: Vec::new(),
     });
     let single_file = root.is_file();
+    let read_error = OnceLock::new();
     let base = if single_file {
         root.parent().unwrap_or(Path::new(".")).to_path_buf()
     } else {
@@ -125,6 +126,7 @@ pub fn scan_files(root: &Path, include_tests: bool) -> Scanned {
         .run(|| {
             let out = &out;
             let base = &base;
+            let read_error = &read_error;
             Box::new(move |entry| {
                 let Ok(entry) = entry else {
                     return WalkState::Continue;
@@ -157,14 +159,18 @@ pub fn scan_files(root: &Path, include_tests: bool) -> Scanned {
                     return WalkState::Continue;
                 }
                 let bytes = match read_text(path, len, max) {
-                    Some(Contents::Text(bytes)) => bytes,
-                    Some(Contents::TooLarge) => {
+                    Ok(Contents::Text(bytes)) => bytes,
+                    Ok(Contents::TooLarge) => {
                         if lockfile {
                             out.lock().unwrap().lockfiles_too_large.push(rel);
                         }
                         return WalkState::Continue;
                     }
-                    None => return WalkState::Continue,
+                    Err(e) if single_file => {
+                        let _ = read_error.set(e);
+                        return WalkState::Quit;
+                    }
+                    Ok(Contents::Binary) | Err(_) => return WalkState::Continue,
                 };
                 let text = String::from_utf8_lossy(&bytes);
                 // A lockfile over the usual limit is read for its packages only,
@@ -185,6 +191,9 @@ pub fn scan_files(root: &Path, include_tests: bool) -> Scanned {
                 WalkState::Continue
             })
         });
+    if let Some(e) = read_error.into_inner() {
+        return Err(io::Error::new(e.kind(), format!("{}: {e}", root.display())));
+    }
     let mut scanned = out.into_inner().unwrap();
     // A binary bun.lockb next to a text bun.lock has already been migrated:
     // the text lockfile was read, so naming the old one would be misleading.
@@ -196,7 +205,7 @@ pub fn scan_files(root: &Path, include_tests: bool) -> Scanned {
     scanned.packages.dedup();
     scanned.lockfiles_too_large.sort();
     scanned.lockfiles_binary.sort();
-    scanned
+    Ok(scanned)
 }
 
 #[cfg(test)]
@@ -211,14 +220,14 @@ mod tests {
         let path = dir.join("grown.txt");
         let max = usize::try_from(MAX_BYTES).unwrap();
         let text_len = |len: u64| match read_text(&path, len, MAX_BYTES) {
-            Some(Contents::Text(bytes)) => Some(bytes.len()),
+            Ok(Contents::Text(bytes)) => Some(bytes.len()),
             _ => None,
         };
         // The metadata said 100 bytes, but the file is now over the limit.
         std::fs::write(&path, "x".repeat(max + 1)).unwrap();
         assert!(matches!(
             read_text(&path, 100, MAX_BYTES),
-            Some(Contents::TooLarge)
+            Ok(Contents::TooLarge)
         ));
         std::fs::write(&path, "x".repeat(max)).unwrap();
         assert_eq!(text_len(100), Some(max));
@@ -226,7 +235,10 @@ mod tests {
         assert_eq!(text_len(MAX_BYTES), Some(10));
         // A binary file is neither text nor too large.
         std::fs::write(&path, b"x\0y").unwrap();
-        assert!(read_text(&path, 3, MAX_BYTES).is_none());
+        assert!(matches!(
+            read_text(&path, 3, MAX_BYTES),
+            Ok(Contents::Binary)
+        ));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

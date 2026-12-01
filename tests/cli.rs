@@ -89,6 +89,48 @@ fn clean_folder_exits_zero_and_says_so() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+#[cfg(any(unix, windows))]
+#[test]
+fn explicitly_requested_unreadable_file_is_an_input_error() {
+    let dir = std::env::temp_dir().join(format!("safe-anything-unreadable-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("input.txt");
+    std::fs::write(&path, "hello\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // A privileged process can still read the file.
+        if std::fs::File::open(&path).is_ok() {
+            std::fs::remove_dir_all(dir).unwrap();
+            return;
+        }
+    }
+    #[cfg(windows)]
+    let lock = {
+        use std::os::windows::fs::OpenOptionsExt;
+        std::fs::File::options()
+            .read(true)
+            .share_mode(0)
+            .open(&path)
+            .unwrap()
+    };
+    let reason = std::fs::File::open(&path).unwrap_err().to_string();
+    let out = Command::new(env!("CARGO_BIN_EXE_safe-anything"))
+        .arg(&path)
+        .arg("--offline")
+        .output()
+        .unwrap();
+    #[cfg(windows)]
+    drop(lock);
+    std::fs::remove_dir_all(dir).unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(out.stdout.is_empty());
+    let error = String::from_utf8(out.stderr).unwrap();
+    assert!(error.contains(path.to_str().unwrap()), "{error}");
+    assert!(error.contains(&reason), "{error}");
+}
+
 #[test]
 fn every_rule_has_a_cwe_and_a_reference() {
     let (_, out) = run(&["--list-rules", "--json"]);

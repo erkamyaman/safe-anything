@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A scan of an explicitly named file now reports read errors with the file path and exits with code 2.
+
 - Code: Rust files are now checked. `code.command-injection` reports `Command::new("sh")` (also
   `bash` and `cmd`) with `-c` or `/C` on the line, `code.sql-injection` reports `query`,
   `query_as`, `query_scalar`, `execute` and `prepare` called with a `format!` SQL string, and
