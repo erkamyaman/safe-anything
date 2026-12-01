@@ -297,7 +297,16 @@ pub fn scan(root: &Path, options: &Options) -> std::io::Result<Report> {
         ));
     }
     let started = std::time::Instant::now();
-    let mut scanned = engine::scan_files(root, options.include_tests)?;
+    let mut scanned = engine::scan_files(root, options.include_tests);
+    if root.is_file()
+        && !scanned.unreadable.is_empty()
+        && let Err(e) = std::fs::File::open(root)
+    {
+        return Err(std::io::Error::new(
+            e.kind(),
+            format!("{}: {e}", root.display()),
+        ));
+    }
     if root.is_dir() {
         scanned
             .findings
