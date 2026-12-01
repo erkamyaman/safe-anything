@@ -30,3 +30,8 @@ fake keys on purpose and are skipped by it.
 
 Messages and fixes say what is wrong and what to do, in plain words, one sentence each. Numbers in
 docs are measured, with the date and the machine.
+
+## Star history
+
+Run `node scripts/star-history.mjs` with an authenticated GitHub CLI to refresh the light and
+dark charts in `docs/assets/`. The Star history workflow runs the same command weekly.
