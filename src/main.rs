@@ -1,9 +1,9 @@
 use std::collections::HashMap;
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::Parser;
+use clap::{Parser, Subcommand};
 use safe_anything::{Family, Finding, Options, Severity, report};
 use serde::{Deserialize, Serialize};
 
@@ -23,9 +23,13 @@ To ignore a finding, put safe-anything:ignore in a comment on that line or the l
 #[command(
     version,
     about = "Find vulnerabilities in any app, and in the AI agent setup that builds it.",
-    after_help = AFTER_HELP
+    after_help = AFTER_HELP,
+    args_conflicts_with_subcommands = true,
+    disable_help_subcommand = true
 )]
 struct Cli {
+    #[command(subcommand)]
+    command: Option<Command>,
     /// Folder or file to scan
     #[arg(default_value = ".")]
     path: PathBuf,
@@ -44,7 +48,9 @@ struct Cli {
     /// Lowest severity to report: low, medium, high, critical
     #[arg(long, default_value = "low", value_parser = parse_severity)]
     severity: Severity,
-    /// Exit with 1 when a finding is at least this severe: low, medium, high, critical, never
+    /// Exit with 1 when a finding is at least this severe: low, medium, high, critical, never.
+    /// Exit 2 when the scan did not finish (dependency check failed, a file could not be read),
+    /// unless never
     #[arg(long, default_value = "high")]
     fail_on: String,
     /// Also report findings in test, spec and fixture files (by default only real tokens and keys count there)
@@ -62,6 +68,12 @@ struct Cli {
     write_baseline: Option<PathBuf>,
 }
 
+#[derive(Subcommand)]
+enum Command {
+    /// Serve `scan` and `list_rules` to AI agents over MCP (JSON-RPC on stdin and stdout)
+    Mcp,
+}
+
 /// The file `--write-baseline` writes and `--baseline` reads.
 #[derive(Serialize, Deserialize)]
 struct Baseline {
@@ -70,12 +82,21 @@ struct Baseline {
 }
 
 /// What a baseline keeps of a finding. Not the line itself: a snippet can hold a secret the scan
-/// does not mask, and the file is meant to be committed.
+/// does not mask, and the file is meant to be committed. `fingerprint` hashes the whole line with
+/// its secrets masked; `sha256` is the older hash of the shortened snippet, still written so an
+/// older release can read the file, and the only hash an entry from an older release has.
 #[derive(Serialize, Deserialize, PartialEq, Eq, Hash, PartialOrd, Ord)]
 struct Known {
     path: String,
     rule: String,
     sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fingerprint: Option<String>,
+}
+
+fn sha256_hex(text: &str) -> String {
+    let digest = ring::digest::digest(&ring::digest::SHA256, text.as_bytes());
+    digest.as_ref().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 impl Known {
@@ -89,11 +110,44 @@ impl Known {
         } else {
             line.to_string()
         };
-        let digest = ring::digest::digest(&ring::digest::SHA256, text.as_bytes());
+        let sha256 = sha256_hex(&text);
+        let fingerprint = if f.fingerprint.is_empty() {
+            sha256.clone()
+        } else {
+            f.fingerprint.clone()
+        };
         Self {
             path: f.path.clone(),
             rule: f.rule.clone(),
-            sha256: digest.as_ref().iter().map(|b| format!("{b:02x}")).collect(),
+            sha256,
+            fingerprint: Some(fingerprint),
+        }
+    }
+
+    /// How the entry is looked up: by its fingerprint when it has one, else by the older hash.
+    fn key(&self) -> Self {
+        match &self.fingerprint {
+            Some(fp) => Self {
+                path: self.path.clone(),
+                rule: self.rule.clone(),
+                sha256: String::new(),
+                fingerprint: Some(fp.clone()),
+            },
+            None => Self {
+                path: self.path.clone(),
+                rule: self.rule.clone(),
+                sha256: self.sha256.clone(),
+                fingerprint: None,
+            },
+        }
+    }
+
+    fn legacy_key(&self) -> Self {
+        Self {
+            path: self.path.clone(),
+            rule: self.rule.clone(),
+            sha256: self.sha256.clone(),
+            fingerprint: None,
         }
     }
 }
@@ -106,7 +160,109 @@ fn write_baseline(file: &Path, findings: &[Finding]) -> Result<(), String> {
         findings,
     })
     .unwrap();
-    std::fs::write(file, json + "\n").map_err(|e| format!("{}: {e}", file.display()))
+    write_atomic(file, &(json + "\n")).map_err(|e| format!("{}: {e}", file.display()))
+}
+
+/// Where a write to `file` lands: the file itself, or, for a symbolic link, what it points to,
+/// also when that does not exist yet.
+fn link_target(file: &Path) -> PathBuf {
+    let mut path = file.to_path_buf();
+    for _ in 0..40 {
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+            break;
+        };
+        if !meta.file_type().is_symlink() {
+            break;
+        }
+        let Ok(to) = std::fs::read_link(&path) else {
+            break;
+        };
+        path = path.parent().map_or(to.clone(), |dir| dir.join(&to));
+    }
+    path
+}
+
+/// Creates a new file that nothing else has, readable by its owner only when `private`.
+fn create_new(path: &Path, private: bool) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    if private {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    #[cfg(not(unix))]
+    let _ = private;
+    options.open(path)
+}
+
+/// Writes to a temporary file in the same folder and renames it over `file`, so a scan that is
+/// killed half way leaves the old file or none, not a cut-off one. A target that is not a regular
+/// file (`/dev/stdout`) is written directly. The temporary file is made here, under a name that
+/// is not taken, and is private until it has the permissions of the file it replaces.
+fn write_atomic(file: &Path, contents: &str) -> std::io::Result<()> {
+    static COUNTER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    write_staged(file, contents, &mut || {
+        format!(
+            ".safe-anything-{}-{}.tmp",
+            std::process::id(),
+            COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        )
+    })
+}
+
+fn write_staged(
+    file: &Path,
+    contents: &str,
+    next_name: &mut dyn FnMut() -> String,
+) -> std::io::Result<()> {
+    let target = match std::fs::canonicalize(file) {
+        Ok(p) if p.is_file() => p,
+        Ok(_) => return std::fs::write(file, contents),
+        Err(_) => link_target(file),
+    };
+    let dir = match target.parent() {
+        Some(d) if !d.as_os_str().is_empty() => d,
+        _ => Path::new("."),
+    };
+    let existing = std::fs::metadata(&target).ok();
+    let (tmp, mut staged) = {
+        let mut tries = 0;
+        loop {
+            let tmp = dir.join(next_name());
+            match create_new(&tmp, existing.is_some()) {
+                Ok(f) => break (tmp, f),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && tries < 100 => {
+                    tries += 1;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    };
+    let written = staged
+        .write_all(contents.as_bytes())
+        .and_then(|()| staged.flush())
+        .and_then(|()| match &existing {
+            Some(m) => std::fs::set_permissions(&tmp, m.permissions()),
+            None => Ok(()),
+        })
+        .and_then(|()| {
+            drop(staged);
+            std::fs::rename(&tmp, &target)
+        });
+    if written.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    written
+}
+
+/// Prints to stdout; a reader that went away (`| head`) is not an error.
+fn print_out(text: &str) -> std::io::Result<()> {
+    let mut out = std::io::stdout().lock();
+    match out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
+        done => done,
+    }
 }
 
 /// Reads a `--write-baseline` file into a count per finding.
@@ -124,7 +280,7 @@ fn load_baseline(file: &Path) -> Result<HashMap<Known, usize>, String> {
         })?;
     let mut known = HashMap::new();
     for k in baseline.findings {
-        *known.entry(k).or_default() += 1;
+        *known.entry(k.key()).or_default() += 1;
     }
     Ok(known)
 }
@@ -133,12 +289,24 @@ fn load_baseline(file: &Path) -> Result<HashMap<Known, usize>, String> {
 /// second copy of a known line still counts as new.
 fn apply_baseline(known: &mut HashMap<Known, usize>, findings: &mut Vec<Finding>) -> usize {
     let before = findings.len();
-    findings.retain(|f| match known.get_mut(&Known::of(f)) {
-        Some(n) if *n > 0 => {
-            *n -= 1;
-            false
+    findings.retain(|f| {
+        let k = Known::of(f);
+        let mut keys = vec![k.key(), k.legacy_key()];
+        if !f.legacy_snippet.is_empty() {
+            keys.push(Known {
+                sha256: sha256_hex(f.legacy_snippet.trim()),
+                ..k.legacy_key()
+            });
         }
-        _ => true,
+        for key in keys {
+            if let Some(n) = known.get_mut(&key)
+                && *n > 0
+            {
+                *n -= 1;
+                return false;
+            }
+        }
+        true
     });
     before - findings.len()
 }
@@ -190,7 +358,8 @@ fn sarif_prefix(root: &Path) -> String {
 }
 
 fn main() -> ExitCode {
-    if std::env::args().nth(1).as_deref() == Some("mcp") {
+    let cli = Cli::parse();
+    if let Some(Command::Mcp) = cli.command {
         return match safe_anything::mcp::serve() {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
@@ -199,15 +368,15 @@ fn main() -> ExitCode {
             }
         };
     }
-    let cli = Cli::parse();
     if cli.list_rules {
         let rules = safe_anything::rules();
+        let mut text = String::new();
         if cli.json {
-            println!("{}", serde_json::to_string_pretty(&rules).unwrap());
+            text = serde_json::to_string_pretty(&rules).unwrap() + "\n";
         } else {
             for r in rules {
-                println!(
-                    "{:<36} {:<9} {:<9} {}",
+                text += &format!(
+                    "{:<36} {:<9} {:<9} {}\n",
                     r.id,
                     r.severity.as_str(),
                     r.cwe,
@@ -215,7 +384,13 @@ fn main() -> ExitCode {
                 );
             }
         }
-        return ExitCode::SUCCESS;
+        return match print_out(&text) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("error: {e}");
+                ExitCode::from(2)
+            }
+        };
     }
     let fail_on = match cli.fail_on.as_str() {
         "never" => None,
@@ -248,7 +423,31 @@ fn main() -> ExitCode {
         }
     };
     report.findings.retain(|f| f.severity >= cli.severity);
+    let incomplete = report.incomplete();
     if let Some(file) = &cli.write_baseline {
+        if !incomplete.is_empty() {
+            let dependency = matches!(
+                report.dependency_check,
+                safe_anything::DependencyCheck::Failed(_)
+            ) || (!matches!(
+                report.dependency_check,
+                safe_anything::DependencyCheck::Skipped
+            ) && !(report.lockfiles_too_large.is_empty()
+                && report.lockfiles_binary.is_empty()));
+            let hint = if !dependency {
+                ""
+            } else if report.unreadable.is_empty() && report.tracked_files_unlisted.is_none() {
+                " Pass --offline to leave the dependency check out."
+            } else {
+                " Pass --offline to leave the dependency check out; the rest still has to be fixed."
+            };
+            eprintln!(
+                "error: not writing {}: the scan did not finish, so the baseline would leave findings out: {}.{hint}",
+                file.display(),
+                incomplete.join("; ")
+            );
+            return ExitCode::from(2);
+        }
         return match write_baseline(file, &report.findings) {
             Ok(()) => {
                 let n = findings(report.findings.len());
@@ -284,20 +483,40 @@ fn main() -> ExitCode {
     });
     if let Some(path) = &cli.sarif_file
         && let Some(sarif) = &sarif
-        && let Err(e) = std::fs::write(path, format!("{sarif}\n"))
+        && let Err(e) = write_atomic(path, &format!("{sarif}\n"))
     {
         eprintln!("error: can't write {}: {e}", path.display());
         return ExitCode::from(2);
     }
-    if cli.sarif
+    let text = if cli.sarif
         && let Some(sarif) = &sarif
     {
-        println!("{sarif}");
+        format!("{sarif}\n")
     } else if cli.json {
-        println!("{}", serde_json::to_string_pretty(&report).unwrap());
+        serde_json::to_string_pretty(&report).unwrap() + "\n"
     } else {
         let color = std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
-        print!("{}", report::terminal(&report, &report::Style { color }));
+        report::terminal(&report, &report::Style { color })
+    };
+    if let Err(e) = print_out(&text) {
+        eprintln!("error: {e}");
+        return ExitCode::from(2);
+    }
+    if !incomplete.is_empty() {
+        let level = if fail_on.is_some() {
+            "error"
+        } else {
+            "warning"
+        };
+        if cli.json || cli.sarif {
+            eprintln!(
+                "{level}: the scan did not finish: {}.",
+                incomplete.join("; ")
+            );
+        }
+        if fail_on.is_some() {
+            return ExitCode::from(2);
+        }
     }
     let failed = fail_on.is_some_and(|t| report.findings.iter().any(|f| f.severity >= t));
     if failed {
@@ -321,10 +540,164 @@ mod tests {
             message: message.into(),
             fix: String::new(),
             snippet: snippet.into(),
+            fingerprint: String::new(),
+            legacy_snippet: String::new(),
             cwe: String::new(),
             owasp: String::new(),
             learn_more: String::new(),
         }
+    }
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new() -> Self {
+            static COUNTER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            loop {
+                let nanos = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.subsec_nanos());
+                let dir = std::env::temp_dir().join(format!(
+                    "safe-anything-atomic-{}-{}-{nanos}",
+                    std::process::id(),
+                    COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+                ));
+                match std::fs::create_dir(&dir) {
+                    Ok(()) => return Self(dir),
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                    Err(e) => panic!("{}: {e}", dir.display()),
+                }
+            }
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn write_atomic_replaces_the_file_and_leaves_no_temporary_file() {
+        let dir = TempDir::new();
+        let file = dir.0.join("out.json");
+        write_atomic(&file, "one").unwrap();
+        write_atomic(&file, "two").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "two");
+        assert_eq!(names(&dir.0), ["out.json"]);
+        assert!(write_atomic(&dir.0.join("missing/out.json"), "x").is_err());
+        assert_eq!(names(&dir.0), ["out.json"]);
+    }
+
+    #[test]
+    fn write_atomic_never_touches_a_file_it_did_not_create() {
+        let dir = TempDir::new();
+        let file = dir.0.join("out.json");
+        std::fs::write(&file, "old").unwrap();
+        std::fs::write(dir.0.join("taken.tmp"), "someone else's").unwrap();
+        let mut names_given = ["taken.tmp", "free.tmp"].into_iter();
+        write_staged(&file, "new", &mut || {
+            names_given.next().unwrap().to_string()
+        })
+        .unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
+        assert_eq!(
+            std::fs::read_to_string(dir.0.join("taken.tmp")).unwrap(),
+            "someone else's"
+        );
+        let mut only_taken = std::iter::repeat("taken.tmp");
+        assert!(
+            write_staged(&file, "newer", &mut || only_taken
+                .next()
+                .unwrap()
+                .to_string())
+            .is_err()
+        );
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
+        assert_eq!(
+            std::fs::read_to_string(dir.0.join("taken.tmp")).unwrap(),
+            "someone else's"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_staging_file_is_private_and_the_result_keeps_the_old_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = TempDir::new();
+        let staged = dir.0.join("staged");
+        drop(create_new(&staged, true).unwrap());
+        assert_eq!(
+            std::fs::metadata(&staged).unwrap().permissions().mode() & 0o077,
+            0
+        );
+        assert!(create_new(&staged, true).is_err());
+        let file = dir.0.join("out.sarif");
+        std::fs::write(&file, "old").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        write_atomic(&file, "new").unwrap();
+        assert_eq!(
+            std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_long_file_name_still_has_room_for_the_staging_name() {
+        let dir = TempDir::new();
+        let file = dir.0.join("a".repeat(255));
+        write_atomic(&file, "x").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "x");
+        assert_eq!(names(&dir.0), ["a".repeat(255)]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_missing_file_is_written_through_not_replaced() {
+        let dir = TempDir::new();
+        std::fs::create_dir(dir.0.join("reports")).unwrap();
+        let link = dir.0.join("out.sarif");
+        std::os::unix::fs::symlink("reports/out.sarif", &link).unwrap();
+        write_atomic(&link, "report").unwrap();
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.0.join("reports/out.sarif")).unwrap(),
+            "report"
+        );
+        let dangling = dir.0.join("gone.sarif");
+        std::os::unix::fs::symlink("nowhere/gone.sarif", &dangling).unwrap();
+        assert!(write_atomic(&dangling, "x").is_err());
+        assert!(
+            std::fs::symlink_metadata(&dangling)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+    }
+
+    #[test]
+    fn mcp_is_a_subcommand_and_a_path_still_parses() {
+        let cli = Cli::try_parse_from(["safe-anything", "mcp"]).unwrap();
+        assert!(matches!(cli.command, Some(Command::Mcp)));
+        let cli = Cli::try_parse_from(["safe-anything", "./mcp", "--offline"]).unwrap();
+        assert!(cli.command.is_none() && cli.path == Path::new("./mcp"));
+        let cli = Cli::try_parse_from(["safe-anything"]).unwrap();
+        assert!(cli.command.is_none() && cli.path == Path::new("."));
     }
 
     #[test]
