@@ -50,3 +50,5 @@ ctx.verify_mode = ssl.CERT_NONE
 ctx.check_hostname = False
 ctx.verify_mode = ssl.CERT_REQUIRED
 ctx.check_hostname = True
+ctx = ssl._create_unverified_context ()
+do_not_check_hostname = False
