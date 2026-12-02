@@ -69,3 +69,5 @@ cline_mcp_settings.json:4 agent.mcp-insecure-url
 .gemini/settings.json:3 agent.mcp-insecure-url
 .kiro/steering/product.md:3 agent.hidden-unicode
 .kiro/steering/product.md:4 agent.hidden-unicode
+.mcp.json:98 agent.mcp-unpinned
+.mcp.json:100 agent.mcp-unpinned

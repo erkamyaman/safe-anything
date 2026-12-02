@@ -94,6 +94,10 @@
     "ws-remote": { "url": "ws://mcp.acme-tools.io/ws" },
     "ws-local": { "url": "ws://localhost:3000/ws" },
     "wss-remote": { "url": "wss://mcp.acme-tools.io/ws" },
-    "userinfo-bypass": { "url": "http://[::1]@mcp.acme-tools.io/mcp" }
+    "userinfo-bypass": { "url": "http://[::1]@mcp.acme-tools.io/mcp" },
+    "npm-exec": { "command": "npm", "args": ["exec", "-y", "@modelcontextprotocol/server-github"] },
+    "npm-exec-pinned": { "command": "npm", "args": ["exec", "-y", "@modelcontextprotocol/server-github@1.2.3"] },
+    "uv-tool-run": { "command": "uv", "args": ["tool", "run", "mcp-server-fetch"] },
+    "uv-tool-run-pinned": { "command": "uv", "args": ["tool", "run", "mcp-server-fetch==0.6.0"] }
   }
 }

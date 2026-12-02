@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Agent: `agent.mcp-unpinned` now also checks `npm exec` and `npm x` (the command `npx` runs)
+  and `uv tool run` (what `uvx` is short for). For every runner it reads the package from
+  `--package` / `-p` (npx, dlx) and `--from`, and checks each `--with` package of `uvx` and
+  `uv tool run` too. `npm run`, `npm start`, `uv run` and pinned versions stay quiet (#300 by
+  @brixtonpham).
+
 - Code: `code.insecure-cookie` now flags Django and Flask settings that turn cookie protection
   off in Python: `SESSION_COOKIE_SECURE`, `SESSION_COOKIE_HTTPONLY` and `CSRF_COOKIE_SECURE` set
   to `False` (module setting, `app.config[...]`, `config.update(...)` or a dict).
