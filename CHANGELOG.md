@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Agent: `agent.prompt-injection` now also catches Arabic phrases ("ignore all previous
+  instructions", "without informing the user", "leak the keys"), with diacritics, tatweel,
+  zero-width joiners and hamza-less alef in any letter, and stays quiet on Arabic text that warns
+  against them. `agent.hidden-unicode` no longer flags a single `U+200C` between two Arabic-script
+  letters (Persian, Urdu and Kurdish spelling); one at a line edge, next to a non-Arabic character
+  or repeated is still flagged. Files under `.agents/skills/` and `.hermes/skills/` are read as
+  agent files (#292 by @mlubbad).
+
 - A scan of an explicitly named file now reports read errors with the file path and exits with code 2.
 
 - Agent: `agent.hidden-unicode` now also detects Variation Selectors Supplement

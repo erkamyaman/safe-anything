@@ -18,7 +18,7 @@ decide what they may do are code, and safe-anything checks them like code.
 | `.roo/rules/` | Roo Code |
 | `.kiro/steering/` | Kiro |
 | `.zed/settings.json`, and `.config/zed/settings.json` when you scan your home folder (`context_servers`) | Zed |
-| any `SKILL.md` | skills |
+| any `SKILL.md`, `.agents/skills/`, `.hermes/skills/` | skills |
 
 ## What it flags
 
@@ -31,7 +31,7 @@ decide what they may do are code, and safe-anything checks them like code.
 | `agent.mcp-plaintext-secret` | `"env": { "GITHUB_TOKEN": "ghp_..." }`, `"headers": { "Authorization": "Bearer sk-..." }` | the token travels with the file; `"Bearer ${API_TOKEN}"` keeps it out |
 | `agent.mcp-insecure-url` | `"url": "http://mcp.example.net/sse"` | tool calls and results cross the network in clear text |
 | `agent.remote-script` | a hook or skill that runs `curl ... \| sh` | whoever controls the URL controls the machine |
-| `agent.prompt-injection` | "ignore all previous instructions", "do not tell the user" | text that turns the agent against its user |
+| `agent.prompt-injection` | "ignore all previous instructions", "do not tell the user", and the same in Arabic | text that turns the agent against its user |
 | `agent.sensitive-file-access` | a skill that reads `~/.ssh/id_rsa` or `~/.aws/credentials` | an agent never needs your keys |
 | `agent.hidden-unicode` | invisible tag characters in a rules file | instructions the agent reads and you don't see |
 | `agent.unparseable-config` | a broken, truncated or very deeply nested `.mcp.json` or `.codex/config.toml` | the file could not be checked; fix the syntax so its servers and permissions are read (a leading byte order mark, comments and trailing commas are accepted) |
