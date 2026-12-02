@@ -168,3 +168,7 @@ api/main.rs:7 code.sql-injection
 api/main.rs:8 code.sql-injection
 api/main.rs:12 code.tls-verify-off
 api/main.rs:13 code.tls-verify-off
+api/tls.rb:1 code.tls-verify-off
+api/views.py:48 code.tls-verify-off
+api/views.py:49 code.tls-verify-off
+api/views.py:50 code.tls-verify-off
