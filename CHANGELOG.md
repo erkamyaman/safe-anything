@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Code: the Python `code.command-injection` rule no longer lets an escaped quote in a raw
+  string hide a dynamic command (`os.system(r"echo \") " + user)` is reported), and it now
+  reports a triple-quoted string joined with `+` or `%` in `os.system`, `os.popen`,
+  `subprocess.getoutput` and `subprocess.getstatusoutput`.
+
 - Code: `code.command-injection` now flags Python's `subprocess.getoutput` and
   `subprocess.getstatusoutput`, which always run through the shell, when the command is an
   f-string, a variable or a string joined with `+` or `%`. A plain literal such as

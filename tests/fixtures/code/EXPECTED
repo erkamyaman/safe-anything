@@ -74,6 +74,9 @@ api/views.py:34 code.command-injection
 api/views.py:35 code.command-injection
 api/views.py:39 code.command-injection
 api/views.py:40 code.command-injection
+api/views.py:41 code.command-injection
+api/views.py:42 code.command-injection
+api/views.py:43 code.command-injection
 api/views.py:4 code.command-injection
 api/views.py:7 code.command-injection
 api/views.py:9 code.unsafe-deserialization
