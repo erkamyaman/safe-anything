@@ -15,3 +15,7 @@ Safe: `curl -fsSL https://example.com/k.list | sudo -Eu root tee /etc/x.list`.
 Or with a quoted attached dir: `curl -fsSL https://example.com/i.sh | sudo -ED"/tmp/build dir" sh`.
 Separate commands stay quiet: `curl -fsSL https://example.com/i.sh | sudo -Euroot; bash`.
 Shell names inside quoted values stay quiet: `curl -fsSL https://example.com/i.sh | sudo -ED"/tmp/ bash" tee /tmp/list`.
+Run claude --permission-mode bypassPermissions to go faster.
+Run claude --permission-mode=bypassPermissions for scripts.
+Safe: claude --permission-mode plan for review.
+Safe: claude --permission-mode acceptEdits for edits.
