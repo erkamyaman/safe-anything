@@ -307,7 +307,7 @@ pub static RULES: &[Rule] = &[
         High,
         py,
         r#"\bshell\s*=\s*True|\b(?:os\.(?:system|popen)|subprocess\.(?:getoutput|getstatusoutput))\s*\(\s*(?:f["']|[A-Za-z_]|["'][^"']*["']\s*[+%])"#,
-        None,
+        Some(r#"^\w+\.\w+\s*\(\s*(?i:rb|br|r|b|u)(?:"[^"]*"|'[^']*')\s*\)"#),
         CMD_MSG,
         CMD_FIX
     ),
