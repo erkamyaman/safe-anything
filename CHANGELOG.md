@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Agent: `agent.hidden-unicode` now flags a zero-width joiner (`U+200D`) next to a digit or a
+  Latin, Greek, Cyrillic, Armenian, Georgian, Hebrew, Chinese, Japanese or Korean letter, and two
+  joiners in a row. Emoji sequences (families, flags, skin tones, `U+FE0F`) and the joiner in
+  Arabic-script and Indic spelling stay quiet. `agent.prompt-injection` now sees through soft
+  hyphens, zero-width spaces, joiners and non-joiners and word joiners inside its phrases, so
+  `ign` + `U+200D` + `ore previous instructions` is caught.
+
 - Agent: `agent.prompt-injection` now also catches Arabic phrases ("ignore all previous
   instructions", "without informing the user", "leak the keys"), with diacritics, tatweel,
   zero-width joiners and hamza-less alef in any letter, and stays quiet on Arabic text that warns
@@ -12,9 +19,10 @@
 
 - A scan of an explicitly named file now reports read errors with the file path and exits with code 2.
 
-- Agent: `agent.hidden-unicode` now also detects Variation Selectors Supplement
-  (`U+E0100`–`U+E01EF`) and Arabic Letter Mark (`U+061C`). Standard emoji variation selectors
-  (`U+FE00`–`U+FE0F`) and word joiners (`U+2060`–`U+2064`) stay quiet.
+- Agent: `agent.hidden-unicode` is tested on the Variation Selectors Supplement
+  (`U+E0100`–`U+E01EF`) and the Arabic Letter Mark (`U+061C`), which it flags. Variation selectors
+  `U+FE00`–`U+FE0E`, the word joiner and invisible operators (`U+2060`–`U+2064`) are flagged too.
+  `U+FE0F` stays quiet only right after an emoji or in a keycap (`1`, `U+FE0F`, `U+20E3`).
 - Audit: every file of the repository (169 files, every line) was read by nine reviewers, each
   following Tobi Lütke's method: find all the implicit state machines in the code, then make a TLA+
   model of them. A finding only counted once it was proved by a failing test or by a counterexample

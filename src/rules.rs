@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -164,12 +165,21 @@ static RULES: LazyLock<Vec<Compiled>> = LazyLock::new(|| {
     ]
     .into_iter()
     .flatten()
-    .map(|rule| Compiled {
-        rule,
-        re: Regex::new(rule.pattern).unwrap_or_else(|e| panic!("{}: {e}", rule.id)),
-        unless: rule
-            .unless
-            .map(|u| Regex::new(u).unwrap_or_else(|e| panic!("{} unless: {e}", rule.id))),
+    .map(|rule| {
+        let source = |p: &'static str| {
+            if agent::SEES_THROUGH_INVISIBLE.contains(&rule.id) {
+                Cow::Owned(agent::see_through_invisible(p))
+            } else {
+                Cow::Borrowed(p)
+            }
+        };
+        Compiled {
+            rule,
+            re: Regex::new(&source(rule.pattern)).unwrap_or_else(|e| panic!("{}: {e}", rule.id)),
+            unless: rule.unless.map(|u| {
+                Regex::new(&source(u)).unwrap_or_else(|e| panic!("{} unless: {e}", rule.id))
+            }),
+        }
     })
     .collect()
 });
