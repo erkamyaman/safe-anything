@@ -168,3 +168,10 @@ api/main.rs:7 code.sql-injection
 api/main.rs:8 code.sql-injection
 api/main.rs:12 code.tls-verify-off
 api/main.rs:13 code.tls-verify-off
+api/Users.cs:8 code.weak-hash
+api/Users.cs:9 code.weak-hash
+api/Users.cs:11 code.weak-hash
+api/handler.go:22 code.weak-hash
+api/handler.go:23 code.weak-hash
+api/hash.rb:1 code.weak-hash
+api/hash.rb:2 code.weak-hash
