@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Code: `code.command-injection` now flags Python's `subprocess.getoutput` and
+  `subprocess.getstatusoutput`, which always run through the shell, when the command is an
+  f-string, a variable or a string joined with `+` or `%`. A plain literal such as
+  `subprocess.getoutput("uptime")` stays quiet (#301 by @ksaiharshavinay).
+
 - Agent: `agent.mcp-unpinned` now also checks `npm exec` and `npm x` (the command `npx` runs)
   and `uv tool run` (what `uvx` is short for). For every runner it reads the package from
   `--package` / `-p` (npx, dlx) and `--from`, and checks each `--with` package of `uvx` and
