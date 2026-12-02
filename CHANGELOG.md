@@ -4,6 +4,9 @@
 
 - A scan of an explicitly named file now reports read errors with the file path and exits with code 2.
 
+- Agent: `agent.hidden-unicode` now also detects Variation Selectors Supplement
+  (`U+E0100`–`U+E01EF`) and Arabic Letter Mark (`U+061C`). Standard emoji variation selectors
+  (`U+FE00`–`U+FE0F`) and word joiners (`U+2060`–`U+2064`) stay quiet.
 - Audit: every file of the repository (169 files, every line) was read by nine reviewers, each
   following Tobi Lütke's method: find all the implicit state machines in the code, then make a TLA+
   model of them. A finding only counted once it was proved by a failing test or by a counterexample

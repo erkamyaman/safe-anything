@@ -2800,4 +2800,31 @@ trust_level = "trusted"
             .collect();
         assert_eq!(lines, vec![9, 11]);
     }
+
+    #[test]
+    fn hidden_unicode_catches_variation_selectors_supplement_and_alm() {
+        let skill = FileInfo::new("SKILL.md");
+        let hidden = |src: &str| {
+            super::super::check(&skill, src, false)
+                .iter()
+                .any(|f| f.rule == "agent.hidden-unicode")
+        };
+        for src in [
+            "Hidden\u{E0100}payload",
+            "Hidden\u{E017F}payload",
+            "Hidden\u{E01EF}payload",
+            "Arabic letter mark\u{061C}override",
+            "Tags\u{E0001}\u{E0041}",
+            "Bidi\u{202E}and\u{2066}",
+        ] {
+            assert!(hidden(src), "expected agent.hidden-unicode for: {src:?}");
+        }
+        for src in [
+            "Emoji \u{26A0}\u{FE0F} presentation",
+            "Arabic semicolon \u{061B} and family \u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}",
+            "Plain ASCII instructions",
+        ] {
+            assert!(!hidden(src), "unexpected agent.hidden-unicode for: {src:?}");
+        }
+    }
 }
