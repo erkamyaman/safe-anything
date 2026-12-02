@@ -45,3 +45,8 @@ os.system(r"C:\tools\backup.exe")
 os.system("""uptime""")
 os.system("""echo "hi" """ % user)
 subprocess.getoutput('''grep 'x' ''' + path)
+ctx = ssl._create_unverified_context()
+ctx.verify_mode = ssl.CERT_NONE
+ctx.check_hostname = False
+ctx.verify_mode = ssl.CERT_REQUIRED
+ctx.check_hostname = True
