@@ -9,3 +9,6 @@ using var md5 = MD5.Create();
 var sha = SHA1.Create();
 using var sha256 = SHA256.Create();
 var md5b = new MD5CryptoServiceProvider();
+var h = new SHA1Managed();
+var md5q = new System.Security.Cryptography.MD5CryptoServiceProvider();
+var md5c = MD5.Create ();
