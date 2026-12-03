@@ -169,6 +169,8 @@ api/main.rs:8 code.sql-injection
 api/main.rs:12 code.tls-verify-off
 api/main.rs:13 code.tls-verify-off
 api/tls.rb:1 code.tls-verify-off
+api/tls.rb:3 code.tls-verify-off
+api/tls.rb:4 code.tls-verify-off
 api/views.py:48 code.tls-verify-off
 api/views.py:49 code.tls-verify-off
 api/views.py:50 code.tls-verify-off
@@ -184,3 +186,5 @@ api/handler.go:23 code.weak-hash
 api/handler.go:25 code.weak-hash
 api/hash.rb:1 code.weak-hash
 api/hash.rb:2 code.weak-hash
+api/views.py:55 code.tls-verify-off
+api/views.py:56 code.tls-verify-off

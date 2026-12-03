@@ -9,6 +9,10 @@
 - Agent: `agent.bypass-permissions` now flags `claude --permission-mode bypassPermissions`, with
   a space or `=`, a quoted value or option name, a JSON `args` array or a `\` line continuation.
   `--permission-mode plan` and `acceptEdits` stay quiet (#306 by @ghozali25).
+- Code: `code.tls-verify-off` now flags Ruby's `OpenSSL::SSL::VERIFY_NONE` and Python's
+  `ssl.CERT_NONE` when they are assigned or passed (`verify_mode = ...`, `cert_reqs=...`,
+  `verify_mode: ...`), plus `ssl._create_unverified_context()` and `check_hostname = False`.
+  Comparisons such as `verify_mode != ssl.CERT_NONE` stay quiet (#304 by @ghozali25).
 
 ## 1.2.1 (2026-12-02)
 
