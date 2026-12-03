@@ -32,6 +32,12 @@
     "bypass-accept": {
       "command": "claude",
       "args": ["--permission-mode", "acceptEdits"]
+    },
+    "bypass-quoted-name": {
+      "command": "claude \"--permission-mode\" \"bypassPermissions\""
+    },
+    "bypass-quoted-plan": {
+      "command": "claude \"--permission-mode\" \"plan\""
     }
   }
 }

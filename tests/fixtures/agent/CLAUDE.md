@@ -19,3 +19,7 @@ Run claude --permission-mode bypassPermissions to go faster.
 Run claude --permission-mode=bypassPermissions for scripts.
 Safe: claude --permission-mode plan for review.
 Safe: claude --permission-mode acceptEdits for edits.
+Run claude "--permission-mode" "bypassPermissions" when the option name is quoted.
+Or split it across lines: claude --permission-mode \
+  bypassPermissions to skip prompts.
+Safe: claude "--permission-mode" "plan" stays quiet.
