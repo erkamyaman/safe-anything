@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Code: `code.weak-hash` now flags Go's `md5.Sum` and `sha1.Sum`, C#'s `MD5.Create()`,
+  `SHA1.Create()`, `new MD5CryptoServiceProvider()` and `new SHA1Managed()` (namespace-qualified
+  too), and Ruby's `Digest::MD5` and `Digest::SHA1`. `sha256.Sum256`, `SHA256.Create()` and
+  `Digest::SHA256` stay quiet (#305 by @ghozali25).
+
 ## 1.2.1 (2026-12-02)
 
 - Code: the Python `code.command-injection` rule no longer lets an escaped quote in a raw
