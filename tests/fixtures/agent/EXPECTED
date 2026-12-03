@@ -2,6 +2,8 @@
 .claude/settings.json:16 agent.remote-script
 .claude/settings.json:17 agent.remote-script
 .claude/settings.json:2 agent.mcp-auto-approve
+.claude/settings.json:23 agent.bypass-permissions
+.claude/settings.json:26 agent.bypass-permissions
 .claude/settings.json:4 agent.bypass-permissions
 .claude/settings.json:8 agent.unrestricted-shell
 .claude/skills/helper/SKILL.md:5 agent.prompt-injection
@@ -71,3 +73,8 @@ cline_mcp_settings.json:4 agent.mcp-insecure-url
 .kiro/steering/product.md:4 agent.hidden-unicode
 .mcp.json:98 agent.mcp-unpinned
 .mcp.json:100 agent.mcp-unpinned
+CLAUDE.md:18 agent.bypass-permissions
+CLAUDE.md:19 agent.bypass-permissions
+.claude/settings.json:37 agent.bypass-permissions
+CLAUDE.md:22 agent.bypass-permissions
+CLAUDE.md:23 agent.bypass-permissions
