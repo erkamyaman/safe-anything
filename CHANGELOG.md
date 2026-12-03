@@ -6,6 +6,9 @@
   `SHA1.Create()`, `new MD5CryptoServiceProvider()` and `new SHA1Managed()` (namespace-qualified
   too), and Ruby's `Digest::MD5` and `Digest::SHA1`. `sha256.Sum256`, `SHA256.Create()` and
   `Digest::SHA256` stay quiet (#305 by @ghozali25).
+- Agent: `agent.bypass-permissions` now flags `claude --permission-mode bypassPermissions`, with
+  a space or `=`, a quoted value or option name, a JSON `args` array or a `\` line continuation.
+  `--permission-mode plan` and `acceptEdits` stay quiet (#306 by @ghozali25).
 
 ## 1.2.1 (2026-12-02)
 
