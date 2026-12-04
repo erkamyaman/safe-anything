@@ -86,7 +86,8 @@ safe-anything --list-rules
   Name one of the folders as the path itself (`safe-anything build/`) and it is scanned; the file rules below still apply:
   - folders `.git`, `node_modules`, `target`, `vendor`, `dist`, `build`, `.next`, `.venv`, `venv`,
     `__pycache__`, `Pods`, `.gradle` and `.claude/worktrees`, so generated code in `build/` is
-    not checked
+    not checked; and the credential folders `.ssh`, `.gnupg`, `.aws`, `.azure` and `.kube`,
+    which hold private keys and cloud credentials a scan should not open unless asked to
   - any file over 2 MB. Lockfiles are read up to 64 MB, for the dependency check only (no code rules
     past 2 MB); a larger one is named in the report as not checked
   - `*.min.js`, `*.map`, `*.jsonl` and `*.log`

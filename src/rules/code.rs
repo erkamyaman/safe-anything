@@ -270,7 +270,7 @@ pub static RULES: &[Rule] = &[
         "code.xss-reflected",
         Medium,
         php,
-        r"\b(?:echo|print)\s*\(?\s*\$_(?:GET|POST|REQUEST|COOKIE)\b",
+        r"(?:\b(?:echo|print)\s*\(?\s*|<\?=\s*)\$_(?:GET|POST|REQUEST|COOKIE)\b",
         None,
         "Request input is printed into the page without escaping (reflected XSS).",
         "Escape output with htmlspecialchars($value, ENT_QUOTES, 'UTF-8')."
@@ -685,7 +685,7 @@ pub static RULES: &[Rule] = &[
         "code.insecure-cookie",
         Low,
         js_py,
-        r"\b(?:httpOnly|httponly|secure)\s*[:=]\s*(?:false|False)\b",
+        r"\b(?:httpOnly|httponly)\s*[:=]\s*(?:false|False)\b|(?i:cookie|session)[^;\n]{0,200}?\bsecure\s*[:=]\s*(?:false|False)\b",
         None,
         "A cookie is set without HttpOnly or Secure, so scripts or plain HTTP can read it.",
         "Set httpOnly: true and secure: true (and sameSite) on session cookies."
