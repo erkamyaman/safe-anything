@@ -15,6 +15,10 @@
   named earlier on the line (`res.cookie(`, `ctx.cookies.set(`, `cookieSession(`, `cookieOptions`,
   `set_cookie(`), so nodemailer's documented `secure: false` for STARTTLS on port 587 stays
   quiet. `httpOnly: false` is still always reported (#314 by @ghozali25).
+- Config: `config.gha-script-injection` now also checks composite actions (`action.yml` and
+  `action.yaml`, at the root or in any folder such as `.github/actions/`), whose `run:` steps
+  expand `${{ github.event... }}` the same way a workflow does. A value passed through `env:`
+  stays quiet (#315 by @ghozali25).
 - Code: `code.weak-hash` now flags Go's `md5.Sum` and `sha1.Sum`, C#'s `MD5.Create()`,
   `SHA1.Create()`, `new MD5CryptoServiceProvider()` and `new SHA1Managed()` (namespace-qualified
   too), and Ruby's `Digest::MD5` and `Digest::SHA1`. `sha256.Sum256`, `SHA256.Create()` and
