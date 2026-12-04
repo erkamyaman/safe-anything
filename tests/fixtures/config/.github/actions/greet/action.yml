@@ -1,0 +1,10 @@
+name: greet
+runs:
+  using: composite
+  steps:
+    - run: echo "${{ github.event.issue.title }}"
+      shell: bash
+    - run: echo "$TITLE"
+      shell: bash
+      env:
+        TITLE: ${{ github.event.issue.title }}
