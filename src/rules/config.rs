@@ -310,7 +310,7 @@ static PUBLIC_ACCESS_OFF: LazyLock<Regex> =
 static OPEN_CIDR: LazyLock<Regex> = LazyLock::new(|| rule_regex("config.tf-open-ingress"));
 static PUBLIC_ACL: LazyLock<Regex> = LazyLock::new(|| rule_regex("config.tf-public-bucket"));
 static GHA_SCRIPT_INJECTION: LazyLock<Regex> =
-        LazyLock::new(|| rule_regex("config.gha-script-injection"));
+    LazyLock::new(|| rule_regex("config.gha-script-injection"));
 // Re-used in `keep` after stripping a trailing `#` comment from a matched line.
 static REMOTE_SCRIPT: LazyLock<Regex> = LazyLock::new(|| rule_regex("config.remote-script"));
 static PRIVILEGED: LazyLock<Regex> = LazyLock::new(|| rule_regex("config.privileged-container"));
@@ -811,9 +811,9 @@ pub fn keep(file: &FileInfo, text: &Text, f: &Finding, hcl: &mut HclWalk) -> boo
                 return true;
             }
             if let Some(comment) = yaml_comment_start(line) {
-                    let code = &line[..comment];
+                let code = &line[..comment];
                 if !GHA_SCRIPT_INJECTION.is_match(code) {
-                        return false;
+                    return false;
                 }
             }
             !line.trim_start().starts_with('#')
