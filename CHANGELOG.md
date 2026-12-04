@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Code: `code.xss-reflected` now also flags PHP's short echo tag, `<?= $_GET[...] ?>`,
+  the usual way templates print a value. The bare `echo`/`print` form stays flagged too
+  (#288 by @bluzername).
 - Code: `code.weak-hash` now flags Go's `md5.Sum` and `sha1.Sum`, C#'s `MD5.Create()`,
   `SHA1.Create()`, `new MD5CryptoServiceProvider()` and `new SHA1Managed()` (namespace-qualified
   too), and Ruby's `Digest::MD5` and `Digest::SHA1`. `sha256.Sum256`, `SHA256.Create()` and
