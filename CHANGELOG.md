@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Scan: folders named `.ssh`, `.gnupg`, `.aws`, `.azure` and `.kube` are now skipped when a
+  scan walks into them, so scanning a home folder no longer opens private keys or cloud
+  credentials. A file inside one of them is still scanned when it is named as the path
+  itself. A credential file committed inside a project under one of these folders is no
+  longer reported either (#308).
+
 - Code: `code.weak-hash` now flags Go's `md5.Sum` and `sha1.Sum`, C#'s `MD5.Create()`,
   `SHA1.Create()`, `new MD5CryptoServiceProvider()` and `new SHA1Managed()` (namespace-qualified
   too), and Ruby's `Digest::MD5` and `Digest::SHA1`. `sha256.Sum256`, `SHA256.Create()` and
