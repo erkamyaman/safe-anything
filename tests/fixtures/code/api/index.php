@@ -15,3 +15,4 @@ $q2 = "SELECT id\nFROM users WHERE id = $id";
 $msg = "selected\n$n files from $dir";
 <?= $_GET["name"] ?>
 <?= htmlspecialchars($_GET["name"], ENT_QUOTES, "UTF-8") ?>
+<?= ($_GET["name"]) ?>
