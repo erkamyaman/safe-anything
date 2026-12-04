@@ -274,7 +274,7 @@ pub static RULES: &[Rule] = &[
         None,
         "Request input is printed into the page without escaping (reflected XSS).",
         "Escape output with htmlspecialchars($value, ENT_QUOTES, 'UTF-8')."
-        ),
+    ),
     rule!(
         "code.xss-raw-html",
         Medium,
