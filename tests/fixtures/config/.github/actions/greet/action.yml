@@ -8,3 +8,5 @@ runs:
       shell: bash
       env:
         TITLE: ${{ github.event.issue.title }}
+    - run: echo safe # ${{ github.event.issue.title }}
+      shell: bash
