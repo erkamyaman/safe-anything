@@ -270,11 +270,11 @@ pub static RULES: &[Rule] = &[
         "code.xss-reflected",
         Medium,
         php,
-        r"\b(?:echo|print)\s*\(?\s*\$_(?:GET|POST|REQUEST|COOKIE)\b|<\?=\s*\$_(?:GET|POST|REQUEST|COOKIE)\b",
+        r"\b(?:echo|print)\s*\(?\s*\$_(?:GET|POST|REQUEST|COOKIE)\b|<\?=\s*\(?\s*\$_(?:GET|POST|REQUEST|COOKIE)\b",
         None,
         "Request input is printed into the page without escaping (reflected XSS).",
         "Escape output with htmlspecialchars($value, ENT_QUOTES, 'UTF-8')."
-        r"\b(?:echo|print)\s*\(?\s*\$_(?:GET|POST|REQUEST|COOKIE)\b|<\?=\s*\(?\s*\$_(?:GET|POST|REQUEST|COOKIE)\b",
+        ),
     rule!(
         "code.xss-raw-html",
         Medium,
