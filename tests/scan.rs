@@ -153,6 +153,52 @@ fn file_kinds_scanned_and_skipped() {
 }
 
 #[test]
+fn credential_dirs_are_skipped_when_walking() {
+    let dir = common::TempDir::new("credential-dirs");
+    let root = dir.path();
+    let line = format!("aws_access_key_id = {}\n", common::fake("aws"));
+    for name in [".ssh", ".gnupg", ".aws", ".azure", ".kube"] {
+        let sub = root.join(name);
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(sub.join("probe.txt"), &line).unwrap();
+    }
+    let control = root.join("src");
+    std::fs::create_dir_all(&control).unwrap();
+    std::fs::write(control.join("control.txt"), &line).unwrap();
+    let report = safe_anything::scan(root, &safe_anything::Options::offline()).unwrap();
+    let found: BTreeSet<&str> = report
+        .findings
+        .iter()
+        .filter(|f| f.rule == "secret.aws-access-key")
+        .map(|f| f.path.as_str())
+        .collect();
+    assert_eq!(found, BTreeSet::from(["src/control.txt"]));
+    assert_eq!(report.files_scanned, 1);
+}
+
+#[test]
+fn file_in_a_credential_dir_named_explicitly_is_scanned() {
+    let dir = common::TempDir::new("credential-dir-named-file");
+    let sub = dir.path().join(".ssh");
+    std::fs::create_dir_all(&sub).unwrap();
+    let file = sub.join("probe.txt");
+    std::fs::write(
+        &file,
+        format!("aws_access_key_id = {}\n", common::fake("aws")),
+    )
+    .unwrap();
+    let report = safe_anything::scan(&file, &safe_anything::Options::offline()).unwrap();
+    assert!(
+        report
+            .findings
+            .iter()
+            .any(|f| f.rule == "secret.aws-access-key"),
+        "a file named explicitly is scanned, even inside .ssh"
+    );
+    assert_eq!(report.files_scanned, 1);
+}
+
+#[test]
 fn gitignore_must_really_match_env() {
     // (.gitignore contents, env file in the project, expect the finding)
     let cases = [

@@ -31,6 +31,11 @@ const SKIP_DIRS: &[&str] = &[
     "__pycache__",
     "Pods",
     ".gradle",
+    ".ssh",
+    ".gnupg",
+    ".aws",
+    ".azure",
+    ".kube",
 ];
 
 /// Extensions of binary formats that are skipped without opening the file.
