@@ -13,3 +13,5 @@ $page = file_get_contents($_GET['url']);
 $page = file_get_contents("https://api.example.com/status");
 $q2 = "SELECT id\nFROM users WHERE id = $id";
 $msg = "selected\n$n files from $dir";
+<?= $_GET['name'] ?>
+<?= htmlspecialchars($_GET['name'], ENT_QUOTES, 'UTF-8') ?>
