@@ -177,6 +177,42 @@ fn credential_dirs_are_skipped_when_walking() {
 }
 
 #[test]
+fn credential_dir_look_alikes_are_still_walked() {
+    let dir = common::TempDir::new("credential-look-alikes");
+    let root = dir.path().join(".aws").join("project");
+    let line = format!("aws_access_key_id = {}\n", common::fake("aws"));
+    let dirs = [
+        "aws",
+        "ssh",
+        "kube",
+        ".ssh-backup",
+        ".awsx",
+        ".azure-pipelines",
+        ".gnupg2",
+        "src/.kube.d",
+    ];
+    for name in dirs {
+        let sub = root.join(name);
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(sub.join("probe.txt"), &line).unwrap();
+    }
+    std::fs::write(root.join(".kube"), &line).unwrap();
+    let report = safe_anything::scan(&root, &safe_anything::Options::offline()).unwrap();
+    let found: BTreeSet<&str> = report
+        .findings
+        .iter()
+        .filter(|f| f.rule == "secret.aws-access-key")
+        .map(|f| f.path.as_str())
+        .collect();
+    let mut expected: BTreeSet<String> = dirs.iter().map(|d| format!("{d}/probe.txt")).collect();
+    expected.insert(".kube".to_string());
+    assert_eq!(
+        found,
+        expected.iter().map(String::as_str).collect::<BTreeSet<_>>()
+    );
+}
+
+#[test]
 fn file_in_a_credential_dir_named_explicitly_is_scanned() {
     let dir = common::TempDir::new("credential-dir-named-file");
     let sub = dir.path().join(".ssh");
