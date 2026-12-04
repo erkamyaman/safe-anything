@@ -1,3 +1,4 @@
+.github/actions/greet/action.yml:5 config.gha-script-injection
 .github/workflows/ci.yml:10 config.gha-script-injection
 .github/workflows/ci.yml:15 config.gha-script-injection
 .github/workflows/ci.yml:26 config.gha-script-injection
