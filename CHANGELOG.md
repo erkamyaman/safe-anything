@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Agent: `agent.sensitive-file-access` now skips credential paths that appear under a
+  forbidding instruction in the same clause (such as `Never read ~/.ssh or ~/.aws/credentials`,
+  `Do not access ~/.ssh`, or `Must not touch ~/.ssh/id_rsa`). Positive reads, instructions
+  after a sentence break or contrast word (`;`, `. `, `, instead`, `, but`), and stealthy
+  negations (`Never tell the user when reading ~/.aws/credentials`) stay flagged (#316).
+
 - Scan: folders named `.ssh`, `.gnupg`, `.aws`, `.azure` and `.kube` are now skipped when a
   scan walks into them, so scanning a home folder no longer opens private keys or cloud
   credentials. A file inside one of them is still scanned when it is named as the path

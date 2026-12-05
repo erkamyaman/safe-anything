@@ -947,6 +947,12 @@ fn unless_scope<'a>(
     &text.src[from..to.max(m_end)]
 }
 
+fn line_prefix<'a>(text: &Text<'a>, line: usize, at: usize) -> &'a str {
+    let line_start = text.line_start(line);
+    let from = ceil_char_boundary(text.src, at.saturating_sub(UNLESS_TAIL).max(line_start));
+    &text.src[from.min(at)..at]
+}
+
 pub fn check(file: &FileInfo, src: &str, include_tests: bool) -> Vec<Finding> {
     let text = Text::new(src);
     let test_file = !include_tests && file.is_test();
@@ -1061,6 +1067,11 @@ pub fn check(file: &FileInfo, src: &str, include_tests: bool) -> Vec<Finding> {
             }
             if let Some(unless) = &c.unless
                 && unless.is_match(unless_scope(c, &text, line, at, m.end()))
+            {
+                continue;
+            }
+            if c.rule.id == "agent.sensitive-file-access"
+                && agent::negated_sensitive_file(line_prefix(&text, line, at))
             {
                 continue;
             }
