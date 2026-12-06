@@ -157,14 +157,14 @@ macro_rules! sql_concat {
     ($dq:expr, $sq:expr, $join:expr, $value:expr) => {
         concat!(
             r#""\s*"#,
-            kw!(dq!(), esc_ws!()),
+            kw!($dq, esc_ws!()),
             $dq,
             r#"*"\s*"#,
             $join,
             r"\s*",
             $value,
             r#"|'\s*"#,
-            kw!(sq!(), esc_ws!()),
+            kw!($sq, esc_ws!()),
             $sq,
             r#"*'\s*"#,
             $join,
@@ -374,7 +374,7 @@ pub static RULES: &[Rule] = &[
         // binds them, so only an untagged literal or a raw tag (String.raw, sql.raw) counts.
         concat!(
             r#"(?:(?m:^)|[^\w$>\n]|=>|\.(?:raw|unsafe))`\s*"#,
-            kw!(),
+            kw!("[^`]", r"\s"),
             r#"[^`]*\$\{|"#,
             sql_concat!(dq!(), sq!(), r"\+", r"[A-Za-z_$]"),
             "|",
@@ -397,13 +397,13 @@ pub static RULES: &[Rule] = &[
         py,
         concat!(
             r#"\bf"\s*"#,
-            kw!(".", r"(?:\s|\\[nrt])"),
+            kw!(r#"(?:[^"\\]|\\.)"#, r"(?:\s|\\[nrt])"),
             r#"[^"]*\{|\bf'\s*"#,
-            kw!(".", r"(?:\s|\\[nrt])"),
+            kw!(r#"(?:[^'\\]|\\.)"#, r"(?:\s|\\[nrt])"),
             r#"[^']*\{|"\s*"#,
-            kw!(".", r"(?:\s|\\[nrt])"),
+            kw!(r#"(?:[^"\\]|\\.)"#, r"(?:\s|\\[nrt])"),
             r#"[^"]*"\s*(?:%\s*[\w(]|\+\s*[A-Za-z_]|\.format\()|'\s*"#,
-            kw!(".", r"(?:\s|\\[nrt])"),
+            kw!(r#"(?:[^'\\]|\\.)"#, r"(?:\s|\\[nrt])"),
             r#"[^']*'\s*(?:%\s*[\w(]|\+\s*[A-Za-z_]|\.format\()"#
         ),
         None,
@@ -482,7 +482,7 @@ pub static RULES: &[Rule] = &[
         kotlin,
         concat!(
             r#""\s*"#,
-            kw!(".", r"(?:\s|\\[nrt])"),
+            kw!(r#"(?:[^"\\]|\\.)"#, r"(?:\s|\\[nrt])"),
             r#"(?:[^"\\]|\\.)*?\$\{?[A-Za-z_]"#
         ),
         None,
@@ -500,7 +500,7 @@ pub static RULES: &[Rule] = &[
         scala,
         concat!(
             r#"\b[sf]"(?:"")?\s*"#,
-            kw!(".", r"(?:\s|\\[nrt])"),
+            kw!(r#"(?:[^"\\]|\\.)"#, r"(?:\s|\\[nrt])"),
             r#"(?:[^"\\]|\\.)*?\$\{?[A-Za-z_]"#
         ),
         None,
@@ -527,7 +527,7 @@ pub static RULES: &[Rule] = &[
                 r"(?:\(\s*string\s*\)\s*)?\$"
             ),
             r#"|"\s*"#,
-            kw!(dq!(), esc_ws!()),
+            kw!(dq!(multiline), esc_ws!()),
             dq!(multiline),
             r"*?\$[A-Za-z_{]"
         ),
@@ -541,7 +541,7 @@ pub static RULES: &[Rule] = &[
         rb,
         concat!(
             r#"\.(?:where|find_by_sql|order|group|having|joins|select|pluck|exists\?)\(\s*"[^"]*#\{|"\s*"#,
-            kw!(dq!(), esc_ws!()),
+            kw!(dq!(multiline), esc_ws!()),
             dq!(multiline),
             r"*?#\{|",
             sql_concat!(dq!(multiline), sq!(multiline), r"\+", r"[A-Za-z_@]"),
@@ -564,9 +564,9 @@ pub static RULES: &[Rule] = &[
         cs,
         concat!(
             r#""\s*"#,
-            kw!(".", r"(?:\s|\\[nrt])"),
+            kw!(r#"(?:[^"\\]|\\.)"#, r"(?:\s|\\[nrt])"),
             r#"[^"]*"\s*\+\s*[A-Za-z_]|\$@?"\s*"#,
-            kw!(".", r"(?:\s|\\[nrt])"),
+            kw!(r#"(?:[^"\\]|\\.)"#, r"(?:\s|\\[nrt])"),
             r#"[^"]*\{"#
         ),
         None,

@@ -1,0 +1,5 @@
+const a = `SELECT id FROM users WHERE id = ${id}`;
+const b = `SELECT id
+  FROM users
+  WHERE id = ${id}`;
+const c = sql`SELECT id FROM users WHERE id = ${id}`;
