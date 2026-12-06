@@ -10,3 +10,5 @@ q := fmt.Sprintf(`SELECT * FROM "%s"`, strings.ReplaceAll(table, `"`, `""`))
 q := fmt.Sprintf("SELECT * FROM %s", pq.QuoteIdentifier(table))
 q := "SELECT * FROM users WHERE id = " + strconv.Itoa(id)
 rows, err := db.Query("SELECT * FROM users WHERE id = $1", id)
+q := fmt.Sprintf(`SELECT %s
+  FROM users WHERE id = %s`, col, pq.QuoteLiteral(id))

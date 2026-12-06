@@ -242,6 +242,41 @@ macro_rules! sql_clause_concat {
     };
 }
 
+// A query split across two one-line literals joined by `+ ident +`:
+// `"SELECT " + cols + " FROM users WHERE id = " + uid`. Each keyword stays
+// inside one literal, so the match cannot wander across lines the way `(?s)`
+// would let it. The joins use horizontal whitespace only: a `+` wrapped over
+// a line break is a different shape, deliberately NOT matched here.
+macro_rules! sql_join {
+    ($q:expr, $body:expr, $join:expr, $value:expr) => {
+        concat!(
+            $q,
+            r"\s*(?i:select)",
+            esc_ws!(),
+            $body,
+            r"*",
+            $q,
+            r"[ \t]*",
+            $join,
+            r"[ \t]*",
+            $value,
+            r"\w*[ \t]*",
+            $join,
+            r"[ \t]*",
+            $q,
+            $body,
+            r"*?(?i:from)\b",
+            $body,
+            r"*",
+            $q,
+            r"[ \t]*",
+            $join,
+            r"[ \t]*",
+            $value
+        )
+    };
+}
+
 macro_rules! rule {
     ($id:literal, $sev:ident, $files:ident, $pat:expr, $unless:expr, $msg:expr, $fix:expr) => {
         Rule {
@@ -420,8 +455,14 @@ pub static RULES: &[Rule] = &[
         // binds them, so only an untagged literal or a raw tag (String.raw, sql.raw) counts.
         concat!(
             r#"(?:(?m:^)|[^\w$>\n]|=>|\.(?:raw|unsafe))`\s*"#,
-            kw!(r#"(?:[^`\\]|\\[\s\S])"#, r"\s"),
-            r#"(?:[^`\\]|\\[\s\S])*\$\{|"#,
+            // A backslash-newline is a line continuation (deleted), so it only
+            // separates keywords when real whitespace sits next to it: `id \`
+            // + newline + `FROM` is `id FROM`, but `id\` + newline + `FROM`
+            // is `idFROM` and must stay quiet.
+            kw!(r#"(?:[^`\\]|\\[\s\S])"#, r"(?:\s(?:\\\r?\n)?|\\\r?\n\s)"),
+            // Lazy: the match must end at the FIRST interpolation, so a
+            // sanitizer inside a later one cannot hide an earlier raw one.
+            r#"(?:[^`\\]|\\[\s\S])*?\$\{|"#,
             sql_concat!(dq!(), sq!(), r"\+", r"[A-Za-z_$]"),
             "|",
             sql_clause_concat!(js_sql_clause!(), dq!(), sq!(), r"\+", r"[A-Za-z_$]"),
@@ -450,7 +491,10 @@ pub static RULES: &[Rule] = &[
             kw!(r#"(?:[^"\\]|\\.)"#, r"(?:\s|\\[nrt])"),
             r#"[^"]*"\s*(?:%\s*[\w(]|\+\s*[A-Za-z_]|\.format\()|'\s*"#,
             kw!(r#"(?:[^'\\]|\\.)"#, r"(?:\s|\\[nrt])"),
-            r#"[^']*'\s*(?:%\s*[\w(]|\+\s*[A-Za-z_]|\.format\()"#
+            r#"[^']*'\s*(?:%\s*[\w(]|\+\s*[A-Za-z_]|\.format\()|"#,
+            sql_join!(r#"""#, dq!(), r"\+", r"[A-Za-z_]"),
+            r#"|"#,
+            sql_join!(r"'", sq!(), r"\+", r"[A-Za-z_]")
         ),
         None,
         SQLI_MSG,
@@ -595,7 +639,9 @@ pub static RULES: &[Rule] = &[
         High,
         rb,
         concat!(
-            r#"\.(?:where|find_by_sql|order|group|having|joins|select|pluck|exists\?)\(\s*"[^"]*#\{|"\s*"#,
+            // Lazy `[^"]*?`: the match must end at the FIRST interpolation, so a
+            // sanitizer inside a later one cannot hide an earlier raw one.
+            r#"\.(?:where|find_by_sql|order|group|having|joins|select|pluck|exists\?)\(\s*"[^"]*?#\{|"\s*"#,
             kw!(dq!(multiline), esc_ws!()),
             dq!(multiline),
             r"*?#\{|",
@@ -623,11 +669,20 @@ pub static RULES: &[Rule] = &[
         concat!(
             r#""\s*"#,
             kw!(r#"(?:[^"\\]|\\.)"#, r"(?:\s|\\[nrt])"),
-            r#"[^"]*"\s*\+\s*[A-Za-z_]|\$@?"\s*"#,
-            kw!(r#"(?:[^"\\]|\\.)"#, r"(?:\s|\\[nrt])"),
-            r#"[^"]*\{|(?:\$@|@\$)"\s*"#,
+            r#"[^"]*"\s*\+\s*[A-Za-z_]|"#,
+            sql_join!(r#"""#, dq!(), r"\+", r"[A-Za-z_]"),
+            r#"|(?:^|[^@])\$"\s*"#,
+            // Single-line body, and the `[^@]` guard keeps verbatim `$@"...` /
+            // `@$"..."` out of this alternative (the verbatim one below owns
+            // them): without the guard, a single-line verbatim string reaches
+            // `[^"\n]*\{`, which stops at the first `{` of a literal `{{`.
+            kw!(dq!(), esc_ws!()),
+            r#"[^"\n]*\{|(?:\$@|@\$)"\s*"#,
             kw!(r#"(?:[^"]|"")"#, r"\s"),
-            r#"(?:[^"]|"")*\{"#
+            // Doubled braces are literal text in an interpolated string, not an
+            // interpolation opener: `{{` is consumed as a unit and the opener
+            // must not be followed by `{` (the `regex` crate has no look-around).
+            r#"(?:[^"{]|""|\{\{)*\{[^{]"#
         ),
         None,
         SQLI_MSG,

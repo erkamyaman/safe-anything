@@ -914,6 +914,25 @@ const UNLESS_TAIL: usize = 2048;
 /// Rules whose `unless` is anchored at the match and reads the rest of the line.
 const LINE_TAIL: &[&str] = &["code.xss-inner-html", "code.eval"];
 
+/// End offset just past the `}` closing the interpolation that starts at
+/// `from` (right after its `${` / `#{` opener), tracking nested braces.
+/// `None` when no closing brace turns up within `UNLESS_TAIL`.
+fn interp_close(src: &str, from: usize) -> Option<usize> {
+    let win = ceil_char_boundary(src, (from + UNLESS_TAIL).min(src.len()));
+    let mut depth = 1usize;
+    src[from..win].char_indices().find_map(|(i, ch)| match ch {
+        '{' => {
+            depth += 1;
+            None
+        }
+        '}' => {
+            depth -= 1;
+            if depth == 0 { Some(from + i + 1) } else { None }
+        }
+        _ => None,
+    })
+}
+
 /// What a rule's `unless` is matched against: the matched text, so a safe value elsewhere on the
 /// line cannot hide it. A Code rule's pattern stops before its safe form (`sanitize(...)` after
 /// `dangerouslySetInnerHTML=`), so those read on to the end of the statement. An Agent rule's
@@ -931,6 +950,37 @@ fn unless_scope<'a>(
     let (from, to) = match c.rule.family {
         Family::Code if LINE_TAIL.contains(&c.rule.id) => (at, end),
         Family::Code => {
+            // A match may span lines (a multi-line string); the tail to inspect
+            // runs to the end of the line the match ENDS on, not the line it
+            // starts on — with the old line the limit collapses to the match
+            // end and a sanitizer just past the match is never seen.
+            //
+            // But only for a match that ends on its (single) interpolation
+            // opener: the tail's sanitizer belongs to that interpolation. Any
+            // other shape — a raw value earlier in the match, or a match that
+            // ends on a joined value (`+ quote(id)`) or a format verb (`%s`)
+            // — keeps the old empty tail, so a sanitizer after the match
+            // cannot hide a raw value the match already holds. Single-line
+            // matches are untouched.
+            //
+            // And only up to that interpolation's closing `}`: a sanitizer
+            // in a LATER interpolation on the same line belongs to that one,
+            // not this one. No closing brace in range means no tail at all.
+            let end = {
+                let end_line = text.line_of(m_end);
+                let m = &text.src[at..m_end];
+                let single = m
+                    .strip_suffix("${")
+                    .or_else(|| m.strip_suffix("#{"))
+                    .is_some_and(|b| !b.contains("${") && !b.contains("#{"));
+                if end_line != line && single {
+                    interp_close(text.src, m_end).unwrap_or(m_end)
+                } else if end_line != line {
+                    m_end
+                } else {
+                    end
+                }
+            };
             let limit = ceil_char_boundary(text.src, end.min(m_end + UNLESS_TAIL));
             let from = m_end.min(limit);
             let to = text.src[from..limit]
