@@ -152,8 +152,14 @@ api/sqli_concat.rb:5 code.sql-injection
 api/sqli_concat.rb:6 code.sql-injection
 api/sqli_multiline.cs:1 code.sql-injection
 api/sqli_multiline.cs:2 code.sql-injection
+api/sqli_multiline.cs:6 code.sql-injection
+api/sqli_multiline.cs:7 code.sql-injection
+api/sqli_multiline.cs:11 code.sql-injection
 api/sqli_multiline.kt:1 code.sql-injection
 api/sqli_multiline.kt:2 code.sql-injection
+api/sqli_multiline.kt:6 code.sql-injection
+api/sqli_multiline.kt:7 code.sql-injection
+api/sqli_multiline.kt:15 code.sql-injection
 api/sqli_multiline.php:2 code.sql-injection
 api/sqli_multiline.php:3 code.sql-injection
 api/sqli_multiline.php:5 code.sql-injection
@@ -163,6 +169,9 @@ api/sqli_multiline.rb:2 code.sql-injection
 api/sqli_multiline.rb:4 code.sql-injection
 api/sqli_multiline.scala:1 code.sql-injection
 api/sqli_multiline.scala:2 code.sql-injection
+api/sqli_multiline.scala:6 code.sql-injection
+api/sqli_multiline.scala:7 code.sql-injection
+api/sqli_multiline.scala:15 code.sql-injection
 web/sqli_concat.js:1 code.sql-injection
 web/sqli_concat.js:2 code.sql-injection
 web/sqli_concat.js:3 code.sql-injection
@@ -177,6 +186,8 @@ web/sqli_concat.ts:2 code.sql-injection
 web/sqli_concat.ts:3 code.sql-injection
 web/sqli_multiline.ts:1 code.sql-injection
 web/sqli_multiline.ts:2 code.sql-injection
+web/sqli_multiline.ts:6 code.sql-injection
+web/sqli_multiline.ts:8 code.sql-injection
 api/main.rs:1 code.command-injection
 api/main.rs:2 code.command-injection
 api/main.rs:3 code.command-injection
