@@ -921,8 +921,9 @@ const LINE_TAIL: &[&str] = &["code.xss-inner-html", "code.eval"];
 /// sanitizer in a later interpolation hides a raw value in this one.
 /// `None` when no closing brace turns up within `UNLESS_TAIL`, or when the
 /// boundary is uncertain (an unclosed string, comment or nested template at
-/// the window end, or a construct the scanner misreads such as a regex
-/// literal): the caller then fails closed with an empty scope.
+/// the window end, or a bare `/`: a regex literal or division, whose quotes
+/// or backticks the scanner would misread as string or template
+/// delimiters): the caller then fails closed with an empty scope.
 fn interp_close(src: &str, from: usize) -> Option<usize> {
     #[derive(Clone, Copy, PartialEq)]
     enum Ctx {
@@ -969,6 +970,12 @@ fn interp_close(src: &str, from: usize) -> Option<usize> {
                     it.next();
                     stack.push(Ctx::Block);
                 }
+                // A bare `/` is a regex literal or division, and the
+                // scanner cannot tell which: a regex's quotes or
+                // backticks would be misread as string or template
+                // delimiters and swallow the real closing brace, so the
+                // boundary is uncertain and there is no close.
+                '/' => return None,
                 // An opener inside code (a nested template's `${` written
                 // without its backticks around, or a Ruby `#{`): it opens
                 // an interpolation like the string cases below.
@@ -2335,6 +2342,16 @@ mod tests {
         // uncertain, so no close rather than a wrong one.
         assert_eq!(interp_close("foo(\"bar", 0), None);
         assert_eq!(interp_close("foo(", 0), None);
+        // A bare `/` is a regex literal or division, which the scanner
+        // cannot tell apart: a regex's quote or backtick would be misread
+        // as a string or template delimiter and swallow the real close,
+        // so there is no close rather than a wrong one. A `/` inside a
+        // string is literal text and still scans fine; division pays the
+        // same fail-closed cost as a regex.
+        assert_eq!(interp_close("/'/.test(user) ? user : user}", 0), None);
+        assert_eq!(interp_close("name.replace(/`/g, \"\")}", 0), None);
+        assert_eq!(interp_close("a / b }", 0), None);
+        assert_eq!(interp_close("foo('a/b') }", 0), Some(12));
     }
 
     #[test]
@@ -2372,6 +2389,38 @@ mod tests {
         assert!(
             found.iter().any(|f| f.rule == "code.sql-injection"),
             "over-long sanitized hole was expected to fail closed: {found:?}"
+        );
+    }
+
+    #[test]
+    fn sql_injection_regex_in_interpolation_fails_closed() {
+        // CodeRabbit round 6 (Major): a regex literal `/'/` inside
+        // `${...}` must not let the scanner misread the interpolation
+        // boundary and let a later sanitizer hide the raw hole.
+        let src = "function lookup(user) {\n  const sql = `SELECT *\nFROM users WHERE name = ${/'/.test(user) ? user : user}`;\n  const safe = Number(1); // '\n  return sql;\n}\n";
+        let found = check(&FileInfo::new("app.ts"), src, false);
+        assert!(
+            found.iter().any(|f| f.rule == "code.sql-injection"),
+            "regex-literal hole suppressed: {found:?}"
+        );
+        // CodeRabbit round 6 (Minor): a backtick inside a regex (`/`/g`)
+        // inside `${...}` must not open a nested template that swallows
+        // the real closing brace, letting a later sanitizer hide the raw
+        // hole.
+        let src = "function f(name, id) {\n  const q = `SELECT id FROM users WHERE name = '${name.replace(/`/g, \"\")}'`;\n  const x = escapeLiteral(id);\n  return db.query(q);\n}\n";
+        let found = check(&FileInfo::new("app.ts"), src, false);
+        assert!(
+            found.iter().any(|f| f.rule == "code.sql-injection"),
+            "backtick-regex hole suppressed: {found:?}"
+        );
+        // Division inside a sanitized hole pays the same fail-closed cost
+        // as a regex: the `/` makes the boundary uncertain, so the finding
+        // is reported. That is the documented trade-off, not a regression.
+        let src = "const q = `SELECT id FROM users LIMIT ${Number(n) / 2}`;\n";
+        let found = check(&FileInfo::new("app.ts"), src, false);
+        assert!(
+            found.iter().any(|f| f.rule == "code.sql-injection"),
+            "division hole should fail closed: {found:?}"
         );
     }
 }

@@ -215,6 +215,8 @@ web/sqli_multiline.ts:30 code.sql-injection
 web/sqli_multiline.ts:32 code.sql-injection
 web/sqli_multiline.ts:33 code.sql-injection
 web/sqli_multiline.ts:35 code.sql-injection
+web/sqli_multiline.ts:37 code.sql-injection
+web/sqli_multiline.ts:43 code.sql-injection
 api/main.rs:1 code.command-injection
 api/main.rs:2 code.command-injection
 api/main.rs:3 code.command-injection

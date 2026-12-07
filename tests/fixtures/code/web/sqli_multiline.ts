@@ -33,3 +33,14 @@ const x = `SELECT id FROM users WHERE id = ${id} AND name = ${escapeLiteral(name
 db.query(`SELECT id FROM users WHERE id = ${escapeLiteral(id)} AND name = '${name}'`);
 const ok = `SELECT id FROM users WHERE id = ${escapeLiteral(id)} AND name = ${escapeLiteral(name)}`;
 db.query(`SELECT ${col} FROM users WHERE id = ${escapeLiteral(id)}`);
+function lookup(user) {
+  const sql = `SELECT *
+FROM users WHERE name = ${/'/.test(user) ? user : user}`;
+  const safe = Number(1); // '
+  return sql;
+}
+function lookupByName(name, id) {
+  const q = `SELECT id FROM users WHERE name = '${name.replace(/`/g, "")}'`;
+  const x = escapeLiteral(id);
+  return db.query(q);
+}
