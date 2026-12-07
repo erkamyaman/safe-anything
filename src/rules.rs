@@ -921,8 +921,8 @@ const LINE_TAIL: &[&str] = &["code.xss-inner-html", "code.eval"];
 /// sanitizer in a later interpolation hides a raw value in this one.
 /// `None` when no closing brace turns up within `UNLESS_TAIL`, or when the
 /// boundary is uncertain (an unclosed string, comment or nested template at
-/// the window end): the caller then falls back to its old scope, so a
-/// sanitizer there can still suppress the finding.
+/// the window end, or a construct the scanner misreads such as a regex
+/// literal): the caller then fails closed with an empty scope.
 fn interp_close(src: &str, from: usize) -> Option<usize> {
     #[derive(Clone, Copy, PartialEq)]
     enum Ctx {
@@ -1045,9 +1045,9 @@ fn interp_close(src: &str, from: usize) -> Option<usize> {
 /// the text inside it (via `interp_close`). An opener nested inside an
 /// earlier interpolation is skipped with it; an escaped opener (`\${`,
 /// `\#{`) is literal text, not an interpolation. `None` when a close is
-/// missing: the boundary is uncertain, so the caller falls back to its old
-/// scope. Ruby interpolates `#{...}`; every other language here uses
-/// `${...}`.
+/// missing: the boundary is uncertain, so the caller fails closed with an
+/// empty scope rather than guessing. Ruby interpolates `#{...}`; every other
+/// language here uses `${...}`.
 fn interps_in(src: &str, at: usize, m_end: usize, hash: bool) -> Option<Vec<(usize, usize)>> {
     let open = if hash { "#{" } else { "${" };
     let mut out = Vec::new();
@@ -1106,17 +1106,23 @@ fn unless_scope<'a>(
                 && let Some(unless) = &c.unless
             {
                 let hash = file.ext_in(&["rb", "erb", "haml"]);
-                if let Some(interps) = interps_in(text.src, at, m_end, hash)
-                    && !interps.is_empty()
-                {
-                    let all_safe = interps
-                        .iter()
-                        .all(|&(s, e)| unless.is_match(&text.src[s..e]));
-                    if all_safe {
-                        let &(s, e) = interps.last().unwrap();
-                        return &text.src[s..e];
+                match interps_in(text.src, at, m_end, hash) {
+                    // No close in range: the boundary is uncertain, so fail
+                    // closed with an empty scope. Falling through to the
+                    // generic tail would let a sanitizer in a later hole
+                    // hide a raw earlier one (or vice versa).
+                    None => return &text.src[m_end..m_end],
+                    Some(interps) if !interps.is_empty() => {
+                        let all_safe = interps
+                            .iter()
+                            .all(|&(s, e)| unless.is_match(&text.src[s..e]));
+                        if all_safe {
+                            let &(s, e) = interps.last().unwrap();
+                            return &text.src[s..e];
+                        }
+                        return &text.src[m_end..m_end];
                     }
-                    return &text.src[m_end..m_end];
+                    Some(_) => {}
                 }
             }
             // A match may span lines (a multi-line string); the tail to inspect
@@ -2329,5 +2335,43 @@ mod tests {
         // uncertain, so no close rather than a wrong one.
         assert_eq!(interp_close("foo(\"bar", 0), None);
         assert_eq!(interp_close("foo(", 0), None);
+    }
+
+    #[test]
+    fn sql_injection_unclosed_interpolation_fails_closed() {
+        // A raw hole whose closing brace sits past UNLESS_TAIL, next to a
+        // sanitized hole: the boundary is uncertain, so the finding must
+        // still be reported instead of letting the sanitizer hide the raw
+        // hole. Both orders: the raw hole first, and the raw hole last
+        // (its content runs past the match end).
+        let long = "a".repeat(UNLESS_TAIL + 52);
+        let raw_first = format!(
+            "const q = `SELECT id FROM users WHERE id = ${{'{long}'}} AND name = ${{escapeLiteral(name)}}`;\n"
+        );
+        let found = check(&FileInfo::new("app.ts"), &raw_first, false);
+        assert!(
+            found.iter().any(|f| f.rule == "code.sql-injection"),
+            "raw first hole hidden by a sanitized later hole: {found:?}"
+        );
+        let raw_last = format!(
+            "const q = `SELECT id FROM users WHERE id = ${{escapeLiteral(id)}} AND bio = ${{'{long}'}}`;\n"
+        );
+        let found = check(&FileInfo::new("app.ts"), &raw_last, false);
+        assert!(
+            found.iter().any(|f| f.rule == "code.sql-injection"),
+            "raw last hole hidden by a sanitized earlier hole: {found:?}"
+        );
+        // The all-sanitized twin is the known cost of failing closed: a
+        // hole past the window cannot be proven safe, so it is reported.
+        // The same applies when the scanner misreads the hole (a regex
+        // literal can look like an unclosed string): uncertain means reported.
+        let all_safe = format!(
+            "const q = `SELECT id FROM users WHERE id = ${{escapeLiteral('{long}')}} AND name = ${{escapeLiteral(name)}}`;\n"
+        );
+        let found = check(&FileInfo::new("app.ts"), &all_safe, false);
+        assert!(
+            found.iter().any(|f| f.rule == "code.sql-injection"),
+            "over-long sanitized hole was expected to fail closed: {found:?}"
+        );
     }
 }
