@@ -27,3 +27,9 @@ var w = @$"SELECT Id
     FROM Users WHERE Name = '{id}'";
 var x = $@"SELECT Id FROM Users WHERE Name = '{{id}}'";
 var y = $@"SELECT Id FROM Users WHERE Name = '{id}'";
+var rows = db.Query(
+/* query */$"SELECT id FROM users WHERE id = {id}");
+var ok = db.Query(
+/* query */$"SELECT id FROM users WHERE id = 1");
+var v = @$"SELECT Id FROM Users WHERE Name = '{{id}}'";
+var b = $"SELECT Id FROM Users WHERE Name = '{{id}}'";

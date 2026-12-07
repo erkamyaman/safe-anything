@@ -22,3 +22,14 @@ const z = `SELECT id
   FROM users WHERE name = '${name}' AND id = ${escapeLiteral(id)}`;
 const w2 = `SELECT id
   FROM users WHERE name = '${name}' AND id = ` + escapeLiteral(id);
+function f(name, id) {
+  const q = `SELECT id
+FROM users WHERE name = '${name + "{"}' AND id = ${escapeLiteral(id)}`;
+  return db.query(q);
+}
+const y = `SELECT id
+  FROM users WHERE id = ${escapeLiteral(id)} AND name = '${name}'`;
+const x = `SELECT id FROM users WHERE id = ${id} AND name = ${escapeLiteral(name)}`;
+db.query(`SELECT id FROM users WHERE id = ${escapeLiteral(id)} AND name = '${name}'`);
+const ok = `SELECT id FROM users WHERE id = ${escapeLiteral(id)} AND name = ${escapeLiteral(name)}`;
+db.query(`SELECT ${col} FROM users WHERE id = ${escapeLiteral(id)}`);

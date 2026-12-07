@@ -460,9 +460,11 @@ pub static RULES: &[Rule] = &[
             // + newline + `FROM` is `id FROM`, but `id\` + newline + `FROM`
             // is `idFROM` and must stay quiet.
             kw!(r#"(?:[^`\\]|\\[\s\S])"#, r"(?:\s(?:\\\r?\n)?|\\\r?\n\s)"),
-            // Lazy: the match must end at the FIRST interpolation, so a
-            // sanitizer inside a later one cannot hide an earlier raw one.
-            r#"(?:[^`\\]|\\[\s\S])*?\$\{|"#,
+            // Greedy: the match must end at the LAST interpolation, so a
+            // sanitizer in an earlier one cannot hide a later raw one (and
+            // vice versa); `unless_scope` checks every interpolation in
+            // the match and only suppresses when all are sanitized.
+            r#"(?:[^`\\]|\\[\s\S])*\$\{|"#,
             sql_concat!(dq!(), sq!(), r"\+", r"[A-Za-z_$]"),
             "|",
             sql_clause_concat!(js_sql_clause!(), dq!(), sq!(), r"\+", r"[A-Za-z_$]"),
@@ -470,7 +472,7 @@ pub static RULES: &[Rule] = &[
             js_sql_clause!(),
             r"\(\s*`[^`]*?(?:",
             sql_op!(),
-            r"[^`]*?\$\{|\$\{[^`]*?",
+            r"[^`]*\$\{|\$\{[^`]*?",
             sql_op!(),
             ")"
         ),
@@ -639,12 +641,14 @@ pub static RULES: &[Rule] = &[
         High,
         rb,
         concat!(
-            // Lazy `[^"]*?`: the match must end at the FIRST interpolation, so a
-            // sanitizer inside a later one cannot hide an earlier raw one.
-            r#"\.(?:where|find_by_sql|order|group|having|joins|select|pluck|exists\?)\(\s*"[^"]*?#\{|"\s*"#,
+            // Greedy `[^"]*`: the match must end at the LAST interpolation,
+            // so a sanitizer in an earlier one cannot hide a later raw one
+            // (and vice versa); `unless_scope` checks every interpolation
+            // in the match and only suppresses when all are sanitized.
+            r#"\.(?:where|find_by_sql|order|group|having|joins|select|pluck|exists\?)\(\s*"[^"]*#\{|"\s*"#,
             kw!(dq!(multiline), esc_ws!()),
             dq!(multiline),
-            r"*?#\{|",
+            r"*#\{|",
             sql_concat!(dq!(multiline), sq!(multiline), r"\+", r"[A-Za-z_@]"),
             "|",
             sql_clause_concat!(
@@ -671,13 +675,18 @@ pub static RULES: &[Rule] = &[
             kw!(r#"(?:[^"\\]|\\.)"#, r"(?:\s|\\[nrt])"),
             r#"[^"]*"\s*\+\s*[A-Za-z_]|"#,
             sql_join!(r#"""#, dq!(), r"\+", r"[A-Za-z_]"),
-            r#"|(?:^|[^@])\$"\s*"#,
-            // Single-line body, and the `[^@]` guard keeps verbatim `$@"...` /
-            // `@$"..."` out of this alternative (the verbatim one below owns
-            // them): without the guard, a single-line verbatim string reaches
-            // `[^"\n]*\{`, which stops at the first `{` of a literal `{{`.
+            r#"|\$"\s*"#,
+            // Single-line body. There is no `[^@]` guard before the `$"`:
+            // the character it consumed could be the final `/` of a
+            // `/* ... */` comment, which made `check` place the match
+            // inside the comment and skip a real finding. `$@"..."` still
+            // cannot match here (the keyword body needs a SQL keyword right
+            // after `$"`, and the `@` blocks it), but `@$"..."` can, so
+            // the trailing pattern consumes literal `{{` pairs like the
+            // verbatim alternative does: a doubled brace is not an
+            // interpolation opener.
             kw!(dq!(), esc_ws!()),
-            r#"[^"\n]*\{|(?:\$@|@\$)"\s*"#,
+            r#"(?:[^"\n{]|\{\{)*\{[^{]|(?:\$@|@\$)"\s*"#,
             kw!(r#"(?:[^"]|"")"#, r"\s"),
             // Doubled braces are literal text in an interpolated string, not an
             // interpolation opener: `{{` is consumed as a unit and the opener

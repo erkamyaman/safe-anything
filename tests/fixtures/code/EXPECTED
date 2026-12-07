@@ -161,6 +161,7 @@ api/sqli_multiline.cs:18 code.sql-injection
 api/sqli_multiline.cs:20 code.sql-injection
 api/sqli_multiline.cs:26 code.sql-injection
 api/sqli_multiline.cs:29 code.sql-injection
+api/sqli_multiline.cs:31 code.sql-injection
 api/sqli_multiline.kt:1 code.sql-injection
 api/sqli_multiline.kt:2 code.sql-injection
 api/sqli_multiline.kt:6 code.sql-injection
@@ -181,6 +182,8 @@ api/sqli_multiline.rb:10 code.sql-injection
 api/sqli_multiline.rb:12 code.sql-injection
 api/sqli_multiline.rb:14 code.sql-injection
 api/sqli_multiline.rb:16 code.sql-injection
+api/sqli_multiline.rb:18 code.sql-injection
+api/sqli_multiline.rb:20 code.sql-injection
 api/sqli_multiline.scala:1 code.sql-injection
 api/sqli_multiline.scala:2 code.sql-injection
 api/sqli_multiline.scala:6 code.sql-injection
@@ -207,6 +210,11 @@ web/sqli_multiline.ts:17 code.sql-injection
 web/sqli_multiline.ts:19 code.sql-injection
 web/sqli_multiline.ts:21 code.sql-injection
 web/sqli_multiline.ts:23 code.sql-injection
+web/sqli_multiline.ts:26 code.sql-injection
+web/sqli_multiline.ts:30 code.sql-injection
+web/sqli_multiline.ts:32 code.sql-injection
+web/sqli_multiline.ts:33 code.sql-injection
+web/sqli_multiline.ts:35 code.sql-injection
 api/main.rs:1 code.command-injection
 api/main.rs:2 code.command-injection
 api/main.rs:3 code.command-injection

@@ -916,21 +916,160 @@ const LINE_TAIL: &[&str] = &["code.xss-inner-html", "code.eval"];
 
 /// End offset just past the `}` closing the interpolation that starts at
 /// `from` (right after its `${` / `#{` opener), tracking nested braces.
-/// `None` when no closing brace turns up within `UNLESS_TAIL`.
+/// Braces inside quoted strings and comments are literal text, not
+/// nesting: a quoted `{` must not extend the scan past the real close, or a
+/// sanitizer in a later interpolation hides a raw value in this one.
+/// `None` when no closing brace turns up within `UNLESS_TAIL`, or when the
+/// boundary is uncertain (an unclosed string, comment or nested template at
+/// the window end): the caller then falls back to its old scope, so a
+/// sanitizer there can still suppress the finding.
 fn interp_close(src: &str, from: usize) -> Option<usize> {
+    #[derive(Clone, Copy, PartialEq)]
+    enum Ctx {
+        Code,
+        Sq,
+        Dq,
+        Tpl,
+        Line,
+        Block,
+    }
     let win = ceil_char_boundary(src, (from + UNLESS_TAIL).min(src.len()));
+    // Contexts entered from code; a `}` returns to the context below it.
+    let mut stack: Vec<Ctx> = vec![Ctx::Code];
+    // Whether each open `{` past the outermost one opened an interpolation
+    // (its `}` returns to a string context) or a plain block.
+    let mut brace: Vec<bool> = Vec::new();
     let mut depth = 1usize;
-    src[from..win].char_indices().find_map(|(i, ch)| match ch {
-        '{' => {
-            depth += 1;
-            None
+    let mut it = src[from..win].char_indices().peekable();
+    while let Some((i, ch)) = it.next() {
+        let at = from + i;
+        match *stack.last().unwrap() {
+            Ctx::Code => match ch {
+                '{' => {
+                    depth += 1;
+                    brace.push(false);
+                }
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(at + 1);
+                    }
+                    if brace.pop().unwrap_or(false) {
+                        stack.pop();
+                    }
+                }
+                '\'' => stack.push(Ctx::Sq),
+                '"' => stack.push(Ctx::Dq),
+                '`' => stack.push(Ctx::Tpl),
+                '/' if it.peek().is_some_and(|&(_, c)| c == '/') => {
+                    it.next();
+                    stack.push(Ctx::Line);
+                }
+                '/' if it.peek().is_some_and(|&(_, c)| c == '*') => {
+                    it.next();
+                    stack.push(Ctx::Block);
+                }
+                // An opener inside code (a nested template's `${` written
+                // without its backticks around, or a Ruby `#{`): it opens
+                // an interpolation like the string cases below.
+                '$' | '#' if it.peek().is_some_and(|&(_, c)| c == '{') => {
+                    it.next();
+                    depth += 1;
+                    brace.push(true);
+                    stack.push(Ctx::Code);
+                }
+                _ => {}
+            },
+            // Inside a string a backslash escapes the next character, and
+            // only the string's own delimiter ends the context. A `#{`
+            // inside a double-quoted string (Ruby) or a `${` / `#{` inside
+            // a template literal opens a nested interpolation.
+            Ctx::Sq => match ch {
+                '\\' => {
+                    it.next();
+                }
+                '\'' => {
+                    stack.pop();
+                }
+                _ => {}
+            },
+            Ctx::Dq => match ch {
+                '\\' => {
+                    it.next();
+                }
+                '"' => {
+                    stack.pop();
+                }
+                '#' if it.peek().is_some_and(|&(_, c)| c == '{') => {
+                    it.next();
+                    depth += 1;
+                    brace.push(true);
+                    stack.push(Ctx::Code);
+                }
+                _ => {}
+            },
+            Ctx::Tpl => match ch {
+                '\\' => {
+                    it.next();
+                }
+                '`' => {
+                    stack.pop();
+                }
+                '$' | '#' if it.peek().is_some_and(|&(_, c)| c == '{') => {
+                    it.next();
+                    depth += 1;
+                    brace.push(true);
+                    stack.push(Ctx::Code);
+                }
+                _ => {}
+            },
+            Ctx::Line => {
+                if ch == '\n' {
+                    stack.pop();
+                }
+            }
+            Ctx::Block => {
+                if ch == '*' && it.peek().is_some_and(|&(_, c)| c == '/') {
+                    it.next();
+                    stack.pop();
+                }
+            }
         }
-        '}' => {
-            depth -= 1;
-            if depth == 0 { Some(from + i + 1) } else { None }
+    }
+    // No close in range, or the scan ended inside a string, comment or
+    // nested template: the boundary is uncertain, so report no close.
+    None
+}
+
+/// Top-level `${` / `#{` openers in `src[at..m_end]`, each with the span of
+/// the text inside it (via `interp_close`). An opener nested inside an
+/// earlier interpolation is skipped with it; an escaped opener (`\${`,
+/// `\#{`) is literal text, not an interpolation. `None` when a close is
+/// missing: the boundary is uncertain, so the caller falls back to its old
+/// scope. Ruby interpolates `#{...}`; every other language here uses
+/// `${...}`.
+fn interps_in(src: &str, at: usize, m_end: usize, hash: bool) -> Option<Vec<(usize, usize)>> {
+    let open = if hash { "#{" } else { "${" };
+    let mut out = Vec::new();
+    let mut i = at;
+    while i < m_end {
+        let rest = &src[i..m_end];
+        let Some(c) = rest.chars().next() else {
+            break;
+        };
+        if c == '\\' {
+            i += 1 + rest[1..].chars().next().map_or(0, |n| n.len_utf8());
+            continue;
         }
-        _ => None,
-    })
+        if rest.starts_with(open) {
+            let close = interp_close(src, i + 2)?;
+            out.push((i + 2, close - 1));
+            i = close;
+            continue;
+        }
+        i += c.len_utf8();
+    }
+    Some(out)
 }
 
 /// What a rule's `unless` is matched against: the matched text, so a safe value elsewhere on the
@@ -939,6 +1078,7 @@ fn interp_close(src: &str, from: usize) -> Option<usize> {
 /// `unless` recognises a guard sentence, so it reads the line around the match.
 fn unless_scope<'a>(
     c: &Compiled,
+    file: &FileInfo,
     text: &Text<'a>,
     line: usize,
     at: usize,
@@ -950,6 +1090,35 @@ fn unless_scope<'a>(
     let (from, to) = match c.rule.family {
         Family::Code if LINE_TAIL.contains(&c.rule.id) => (at, end),
         Family::Code => {
+            // A match holding interpolations (`${...}` in JS, `#{...}` in
+            // Ruby) is only safe when EVERY one of them is sanitized: a
+            // sanitizer in a later interpolation must not hide an earlier
+            // raw one, and a sanitizer in an earlier one must not hide a
+            // later raw one. When any is raw the scope is empty, so
+            // `unless` cannot match and the finding is reported; when all
+            // are safe the scope is the last interpolation's text, which
+            // the safe pattern matches. Matches without interpolations
+            // keep the old tail below.
+            // Only for SQL injection: other rules' `unless` patterns are
+            // anchored at the match start (e.g. insecure-random's name
+            // check), and this branch would move the scope off it.
+            if c.rule.id == "code.sql-injection"
+                && let Some(unless) = &c.unless
+            {
+                let hash = file.ext_in(&["rb", "erb", "haml"]);
+                if let Some(interps) = interps_in(text.src, at, m_end, hash)
+                    && !interps.is_empty()
+                {
+                    let all_safe = interps
+                        .iter()
+                        .all(|&(s, e)| unless.is_match(&text.src[s..e]));
+                    if all_safe {
+                        let &(s, e) = interps.last().unwrap();
+                        return &text.src[s..e];
+                    }
+                    return &text.src[m_end..m_end];
+                }
+            }
             // A match may span lines (a multi-line string); the tail to inspect
             // runs to the end of the line the match ENDS on, not the line it
             // starts on — with the old line the limit collapses to the match
@@ -1110,7 +1279,7 @@ pub fn check(file: &FileInfo, src: &str, include_tests: bool) -> Vec<Finding> {
                 }
             }
             if let Some(unless) = &c.unless
-                && unless.is_match(unless_scope(c, &text, line, at, m.end()))
+                && unless.is_match(unless_scope(c, file, &text, line, at, m.end()))
             {
                 continue;
             }
@@ -2139,5 +2308,26 @@ mod tests {
             found[0].fingerprint.clone()
         };
         assert_eq!(mcp("enSecret99"), mcp("otherVal77"));
+    }
+
+    #[test]
+    fn interp_close_ignores_braces_in_strings_and_comments() {
+        // A quoted `{` inside the interpolation must not extend the scan:
+        // the close is the `}` right after `name + "{"`, not the
+        // function's closing brace further down.
+        let src = "name + \"{\"}' AND id = ${escapeLiteral(id)}`;\n  return db.query(q);\n}";
+        assert_eq!(interp_close(src, 0), Some(11));
+        // A `}` inside a string or a comment is literal text; the close
+        // is the brace after it.
+        assert_eq!(interp_close("foo(\"}\") }", 0), Some(10));
+        assert_eq!(interp_close("foo(/* } */) }", 0), Some(14));
+        assert_eq!(interp_close("foo() // }\n}", 0), Some(12));
+        // Nested braces and nested templates still nest.
+        assert_eq!(interp_close("x({a: 1})}", 0), Some(10));
+        assert_eq!(interp_close("foo(`x ${bar}`)}", 0), Some(16));
+        // No close in range, or an unclosed string at the window end:
+        // uncertain, so no close rather than a wrong one.
+        assert_eq!(interp_close("foo(\"bar", 0), None);
+        assert_eq!(interp_close("foo(", 0), None);
     }
 }

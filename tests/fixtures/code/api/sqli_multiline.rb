@@ -15,3 +15,7 @@ q = "SELECT #{col}
   FROM users WHERE id = " + connection.quote(id)
 users = User.where("SELECT id
   FROM users WHERE name = '#{name}' AND id = #{connection.quote(id)}")
+users = User.where("SELECT id
+  FROM users WHERE id = #{connection.quote(id)} AND name = '#{name}'")
+users = User.where("SELECT id FROM users WHERE id = #{connection.quote(id)} AND name = '#{name}'")
+users = User.where("SELECT id FROM users WHERE id = #{connection.quote(id)} AND name = #{connection.quote(name)}")

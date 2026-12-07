@@ -47,3 +47,4 @@ el.innerHTML = `<div class="row">loading</div>`;
 const transporter = nodemailer.createTransport({ host: "smtp.example.com", port: 587, secure: false });
 res.cookie("sid", id, { secure: false });
 const session = getSession(); const transporter = nodemailer.createTransport({ host: "smtp.example.com", port: 587, secure: false });
+const tokenTimeout = `${Math.floor(Math.random() * 1000)}ms`;
