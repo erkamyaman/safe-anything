@@ -130,5 +130,17 @@ jobs:
   env:
     steps:
       - run: echo "${{ github.head_ref || github.ref_name }}"
+  flow-values:
+    steps:
+      - { name: both, env: { A: '1' }, run: "echo ${{ github.head_ref || github.ref_name }}" }
+      - { env: { BRANCH: "${{ github.head_ref || github.ref_name }}" }, run: 'echo "$BRANCH"' }
+      - uses: example/notify@v1
+        with:
+          payload:
+            { "branch": "${{ github.head_ref || github.ref_name }}" }
+    strategy:
+      matrix:
+        include:
+          - { branch: "${{ github.head_ref || github.ref_name }}" }
 concurrency:
   group: ci-${{ github.head_ref || github.run_id }}

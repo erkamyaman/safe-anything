@@ -54,6 +54,8 @@ enum Held {
     Script,
     /// Script text in a `|` or `>` block, where a `#` is not a YAML comment.
     ScriptBlock,
+    /// A `{ key: value }` mapping, which has its own keys.
+    Flow,
 }
 
 /// A value that can go on over the next lines.
@@ -124,8 +126,9 @@ fn held_by_lines(text: &Text) -> Vec<Held> {
             (column, script, c.get(4).map_or("", |v| v.as_str()))
         } else {
             let script = keys.last().is_none_or(|k| k.2);
-            // `- { run: ... }` has its own key.
-            if script || content.starts_with('{') {
+            if content.starts_with('{') {
+                *held = Held::Flow;
+            } else if script {
                 *held = Held::Script;
             }
             let list_item = column > indent;
@@ -364,6 +367,11 @@ static YAML_PROPERTIES: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(?:[&!]\S*(?:\s+|$))+").unwrap());
 static YAML_BLOCK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[|>][+-]?([1-9])?[+-]?(?:\s+#.*)?$").unwrap());
+// A script in a `{ ... }` mapping. Only a quoted value can hold the braces of a `${{ }}` there.
+static YAML_FLOW_SCRIPT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"[{,]\s*["']?(?:run|script)["']?\s*:\s*('(?:[^']|'')*'|"(?:[^"\\]|\\.)*")"#)
+        .unwrap()
+});
 // A YAML key needs a space or the line end after its colon, so `C:\Windows\...` in a `run: |`
 // block is a command, not a key.
 static STEP_KEY: LazyLock<Regex> =
@@ -959,10 +967,18 @@ pub fn keep(file: &FileInfo, text: &Text, f: &Finding, hcl: &mut HclWalk) -> boo
             };
             // An expression can end on a later line, so read it from the whole file.
             let rest = &text.src[text.line_start(f.line)..];
-            held != Held::Data
-                && code
-                    .match_indices("${{")
-                    .any(|(at, open)| gives_outside_text(&rest[at + open.len()..]))
+            let pasted = |start: usize, part: &str| {
+                part.match_indices("${{")
+                    .any(|(at, open)| gives_outside_text(&rest[start + at + open.len()..]))
+            };
+            match held {
+                Held::Data => false,
+                Held::Script | Held::ScriptBlock => pasted(0, code),
+                Held::Flow => YAML_FLOW_SCRIPT
+                    .captures_iter(code)
+                    .filter_map(|c| c.get(1))
+                    .any(|script| pasted(script.start(), script.as_str())),
+            }
         }
         "config.privileged-container" | "config.k8s-host-access" => {
             let line = text.line(f.line);
