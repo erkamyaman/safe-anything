@@ -97,8 +97,6 @@ struct FlowLevel<'a> {
     /// The key that owns the value being read, and the key above that one.
     key: &'a str,
     parent: &'a str,
-    /// In a mapping, whether the `:` after the key was read.
-    in_value: bool,
 }
 
 /// Where the key or value at `at` ends: at its closing quote, or at what can't be in a plain one.
@@ -137,6 +135,8 @@ fn read_flow<'a>(
 ) -> usize {
     let bytes = src.as_bytes();
     let mut levels: Vec<FlowLevel> = Vec::new();
+    // The last text read, which a `:` makes a key.
+    let mut scalar = "";
     let mut at = start;
     while let Some(&byte) = bytes.get(at) {
         let (owner, above) = levels.last().map_or((key, parent), |l| (l.key, l.parent));
@@ -147,7 +147,6 @@ fn read_flow<'a>(
                     mapping,
                     key: if mapping { "" } else { owner },
                     parent: if mapping { owner } else { above },
-                    in_value: false,
                 });
                 at += 1;
             }
@@ -159,8 +158,19 @@ fn read_flow<'a>(
                 }
             }
             b',' | b':' => {
-                if let Some(level) = levels.last_mut().filter(|l| l.mapping) {
-                    level.in_value = byte == b':';
+                if let Some(level) = levels.pop() {
+                    let (owner, above) = levels.last().map_or((key, parent), |l| (l.key, l.parent));
+                    // A list can hold a `key: value` without braces, up to the next comma.
+                    let (key, parent) = match byte {
+                        b':' => (scalar, owner),
+                        _ if level.mapping => ("", owner),
+                        _ => (owner, above),
+                    };
+                    levels.push(FlowLevel {
+                        key,
+                        parent,
+                        ..level
+                    });
                 }
                 at += 1;
             }
@@ -178,18 +188,13 @@ fn read_flow<'a>(
                 let from = at + usize::from(quoted);
                 let to = scalar_end(bytes, at);
                 at = to + usize::from(quoted);
-                match levels.last_mut() {
-                    Some(level) if level.mapping && !level.in_value => {
-                        level.key = src[from..to].trim_end();
-                    }
-                    _ if quoted && one_line_script(above, owner) => {
-                        scripts.push(QuotedScript {
-                            start: from,
-                            end: to,
-                            quote: byte,
-                        });
-                    }
-                    _ => {}
+                scalar = src[from..to].trim_end();
+                if quoted && one_line_script(above, owner) {
+                    scripts.push(QuotedScript {
+                        start: from,
+                        end: to,
+                        quote: byte,
+                    });
                 }
             }
         }

@@ -254,5 +254,16 @@ jobs:
       - run: 'echo a
           b' # ${{ github.head_ref }}
       - run: echo "${{ github.head_ref }}"
+  flow-pairs:
+    steps: [
+      run: "echo ${{ github.head_ref }}",
+      "run": 'echo ${{ github.head_ref }}',
+      env: { run: "${{ github.head_ref }}" },
+      with: { command: "echo ${{ github.head_ref }}" },
+      name: "${{ github.head_ref }}",
+      { env: [run: "${{ github.head_ref }}"], run: "echo ${{ github.run_id }}" },
+      { with: { commands: [name: "a",
+        "echo ${{ github.head_ref }}"] } },
+    ]
 concurrency:
   group: ci-${{ github.head_ref || github.run_id }}
