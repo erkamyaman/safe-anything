@@ -57,7 +57,7 @@ struct Cli {
     #[arg(long)]
     include_tests: bool,
     /// List every rule and exit
-    #[arg(long)]
+    #[arg(long, conflicts_with_all = ["sarif", "sarif_file", "baseline", "write_baseline"])]
     list_rules: bool,
     /// Hide the findings recorded in this file by --write-baseline
     #[arg(long, value_name = "FILE")]

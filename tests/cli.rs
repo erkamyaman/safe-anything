@@ -265,6 +265,27 @@ fn every_rule_has_a_cwe_and_a_reference() {
 }
 
 #[test]
+fn list_rules_rejects_report_output_flags() {
+    let tmp = common::TempDir::new("list-rules-conflict");
+    let file = tmp.path().join("rules.sarif");
+    let file_arg = file.to_str().unwrap();
+    for args in [
+        vec!["--list-rules", "--sarif"],
+        vec!["--list-rules", "--sarif-file", file_arg],
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_safe-anything"))
+            .args(&args)
+            .env("NO_COLOR", "1")
+            .output()
+            .unwrap();
+        let error = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert_eq!(out.status.code(), Some(2), "{args:?}: exit code: {error}");
+        assert!(error.contains("cannot be used with"), "{args:?}: {error}");
+    }
+    assert!(!file.exists(), "--list-rules wrote {}", file.display());
+}
+
+#[test]
 fn sarif_file_written_by_the_same_run_as_the_report() {
     let tmp = common::TempDir::new("sarif-file");
     let dir = tmp.path();
