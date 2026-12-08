@@ -752,7 +752,13 @@ fn gives_outside_text(expr: &str, quote: &str) -> bool {
             }
             rest = after;
         } else if let Some(after) = rest.strip_prefix(quote) {
-            match after.find(['\'', '\n']) {
+            // A string can go on over the next lines, but then a stray quote must not take in the
+            // next expression.
+            let end = after.find('\'').filter(|&end| {
+                let string = &after[..end];
+                !string.contains('\n') || !string.contains("${{")
+            });
+            match end {
                 Some(end) if after[end..].starts_with(quote) => {
                     // A quote inside a string is doubled, so it reads as two strings in a row.
                     group.truth = Some(end > 0 || group.truth.is_some());
@@ -1476,7 +1482,11 @@ mod tests {
             ("github.head_ref", false),
             ("github.head_ref ${{ 1 }}", false),
             ("github.head_ref) }}", false),
-            ("'open\n' || github.head_ref }}", false),
+            ("format('a\n{0}', github.head_ref) }}", true),
+            ("'a\nb' && github.head_ref }}", true),
+            ("format('${{{{ {0}', github.head_ref) }}", true),
+            ("don't }}\n${{ 'a' && github.head_ref }}", false),
+            ("'open\n || github.head_ref }}", false),
         ] {
             let shown = &expr[..expr.len().min(60)];
             assert_eq!(gives_outside_text(expr, "'"), outside, "{shown}");

@@ -196,5 +196,16 @@ jobs:
       - run: echo "${{ format('{1}', github.run_id, github.head_ref) }}"
       - run: 'echo ${{ format(''it''''s {0}'', github.run_id, github.head_ref) }}'
       - run: 'echo ${{ format(''it''''s {1}'', github.run_id, github.head_ref) }}'
+  strings-over-lines:
+    steps:
+      - run: >-
+          echo ${{ format('branch
+          {0}', github.head_ref) }}
+      - run: >-
+          echo ${{ format('branch
+          {0}', github.run_id, github.head_ref) }}
+      - run: |
+          # ${{ don't }}
+          echo ${{ github.head_ref }} 'a'
 concurrency:
   group: ci-${{ github.head_ref || github.run_id }}
