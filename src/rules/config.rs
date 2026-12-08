@@ -52,6 +52,10 @@ fn script_key(key: &str) -> bool {
     command_key(key) || lower.contains("before") || lower.contains("after")
 }
 
+/// A variable is how a script gets outside text safely, and an output is only a value, so nothing
+/// directly under these keys is a script, whatever its name.
+const DATA_PARENTS: [&str; 2] = ["env", "outputs"];
+
 /// What a workflow line holds.
 #[derive(Clone, Copy, PartialEq)]
 enum Held {
@@ -121,10 +125,8 @@ fn held_by_lines(text: &Text) -> Vec<Held> {
                 .or(c.get(2))
                 .or(c.get(3))
                 .map_or("", |k| k.as_str());
-            // A variable is how a script gets outside text safely, and an output is only a value,
-            // whatever its name.
             let parent = keys.last().map_or("", |k| k.1);
-            let data = matches!(parent, "env" | "outputs");
+            let data = DATA_PARENTS.contains(&parent);
             if !data && matches!(key, "run" | "script") || parent == "with" && command_key(key) {
                 *held = Held::Script;
             }
@@ -134,7 +136,9 @@ fn held_by_lines(text: &Text) -> Vec<Held> {
         } else {
             let script = keys.last().is_none_or(|k| k.2);
             if content.starts_with('{') {
-                *held = Held::Flow;
+                if keys.last().is_none_or(|k| !DATA_PARENTS.contains(&k.1)) {
+                    *held = Held::Flow;
+                }
             } else if script {
                 *held = Held::Script;
             }
@@ -387,9 +391,15 @@ static YAML_PROPERTIES: LazyLock<Regex> =
 static YAML_BLOCK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[|>][+-]?([1-9])?[+-]?(?:\s+#.*)?$").unwrap());
 // A script in a `{ ... }` mapping. Only a quoted value can hold the braces of a `${{ }}` there.
+// `env: { ... }` and other quoted values are matched whole, without the group, to step over them.
 static YAML_FLOW_SCRIPT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"[{,]\s*["']?(?:run|script)["']?\s*:\s*('(?:[^']|'')*'|"(?:[^"\\]|\\.)*")"#)
-        .unwrap()
+    Regex::new(
+        r#"(?x)
+        [{,]\s*["']?env["']?\s*:\s*\{ (?: [^'"}] | '[^']*' | "(?:[^"\\]|\\.)*" )* \}
+        | [{,]\s*["']?(?:run|script)["']?\s*:\s*( '(?:[^']|'')*' | "(?:[^"\\]|\\.)*" )
+        | [{,:\[]\s*(?: '(?:[^']|'')*' | "(?:[^"\\]|\\.)*" )"#,
+    )
+    .unwrap()
 });
 // A YAML key needs a space or the line end after its colon, so `C:\Windows\...` in a `run: |`
 // block is a command, not a key.
