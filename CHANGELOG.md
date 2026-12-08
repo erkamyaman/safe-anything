@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- MCP: `scan` now refuses an `offline` or `include_tests` value that is not a JSON boolean, such
+  as `"true"` or `1`, with `isError: true` and a message that names the argument and the value.
+  Before, any other value counted as `false`, so a client that asked for no network still got the
+  OSV.dev lookup and sent its package names out (#339).
+
 - Agent: `agent.sensitive-file-access` now skips credential paths that appear under a
   forbidding instruction in the same clause (such as `Never read ~/.ssh or ~/.aws/credentials`,
   `Do not access ~/.ssh`, or `Must not touch ~/.ssh/id_rsa`). Positive reads, instructions
