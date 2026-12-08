@@ -69,5 +69,26 @@ jobs:
         env:
           BRANCH:
             ${{ github.event.pull_request.head.ref || github.ref_name }}
+      - run: echo "${{ contains(fromJSON(toJSON('a')), 'a') && github.head_ref }}"
+      - run: echo "${{ contains(fromJSON(toJSON(github.head_ref)), 'a') && 'a' || 'b' }}"
+      - uses: ./.github/workflows/build.yml
+        with:
+          afterBuild: |
+            echo "${{ github.event.issue.title }}"
+          install-cmd: |
+            make install BRANCH=${{ github.head_ref }}
+          description: |
+            Built from ${{ github.head_ref }}
+  quoted:
+    steps:
+      - 'run': echo "${{ github.head_ref }}"
+  flow:
+    steps:
+      - { run: 'echo ${{ github.head_ref }}' }
+  quoted-env:
+    steps:
+      - env:
+          'BRANCH': ${{ github.head_ref }}
+        run: echo "$BRANCH"
 concurrency:
   group: ci-${{ github.head_ref || github.run_id }}
