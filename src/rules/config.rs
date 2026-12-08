@@ -36,15 +36,20 @@ fn workflow_or_action(f: &FileInfo) -> bool {
     workflow(f) || f.name == "action.yml" || f.name == "action.yaml"
 }
 
-/// Whether a value written below this key is a script: a step's own `run:`, or an input that
-/// actions run (`inlineScript`, `setup-command`, `afterBuild`). Others (`tags`, `body`) are data.
-fn script_key(key: &str) -> bool {
+/// Whether an action runs the input with this name (`command`, `install-cmd`, `inlineScript`).
+fn command_key(key: &str) -> bool {
     let key = key.to_ascii_lowercase();
     matches!(key.as_str(), "run" | "prepare")
         || key.ends_with("script")
-        || ["command", "cmd", "before", "after"]
-            .iter()
-            .any(|word| key.contains(word))
+        || key.contains("command")
+        || key.contains("cmd")
+}
+
+/// Whether a value written below this key is a script. `afterBuild: |` is one, but on one line
+/// such a name mostly holds data (`push-before-sha`). Others (`tags`, `body`) are data.
+fn script_key(key: &str) -> bool {
+    let lower = key.to_ascii_lowercase();
+    command_key(key) || lower.contains("before") || lower.contains("after")
 }
 
 /// What a workflow line holds.
@@ -117,8 +122,9 @@ fn held_by_lines(text: &Text) -> Vec<Held> {
                 .or(c.get(3))
                 .map_or("", |k| k.as_str());
             // A variable is how a script gets outside text safely, whatever its name.
-            let in_env = keys.last().is_some_and(|k| k.1 == "env");
-            if !in_env && matches!(key, "run" | "script") {
+            let parent = keys.last().map_or("", |k| k.1);
+            let in_env = parent == "env";
+            if !in_env && matches!(key, "run" | "script") || parent == "with" && command_key(key) {
                 *held = Held::Script;
             }
             let script = !in_env && script_key(key);
