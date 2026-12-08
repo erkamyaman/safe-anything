@@ -112,7 +112,7 @@ fn call(params: &Value) -> Value {
     let args = &params["arguments"];
     let text = match params["name"].as_str() {
         Some("scan") => {
-            let Some(path) = args["path"].as_str() else {
+            let Some(path) = args["path"].as_str().filter(|p| !p.trim().is_empty()) else {
                 return error("`path` is required");
             };
             let mut options = if args["offline"].as_bool().unwrap_or(false) {
@@ -243,6 +243,17 @@ mod tests {
         assert_eq!(r["error"]["code"], -32600);
         let r = reply(json!({"jsonrpc": "2.0", "id": 0, "method": "ping"})).unwrap();
         assert_eq!(r["result"], json!({}));
+    }
+
+    #[test]
+    fn a_blank_path_is_a_missing_path() {
+        for path in ["", " "] {
+            let r = call(
+                &json!({"name": "scan", "arguments": {"path": path, "offline": true}}),
+            );
+            assert_eq!(r["isError"], true);
+            assert_eq!(r["content"][0]["text"], "`path` is required");
+        }
     }
 
     #[test]

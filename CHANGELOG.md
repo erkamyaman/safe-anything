@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- MCP: `scan` with an empty or whitespace-only `path` now answers "`path` is required" and runs no
+  scan, instead of " does not exist" (#341).
+
 - Agent: `agent.sensitive-file-access` now skips credential paths that appear under a
   forbidding instruction in the same clause (such as `Never read ~/.ssh or ~/.aws/credentials`,
   `Do not access ~/.ssh`, or `Must not touch ~/.ssh/id_rsa`). Positive reads, instructions
