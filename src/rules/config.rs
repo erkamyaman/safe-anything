@@ -67,12 +67,11 @@ fn one_line_script(parent: &str, key: &str) -> bool {
 enum Held {
     Data,
     Script,
-    /// Script text in a single-quoted value, where YAML writes each `'` twice.
-    QuotedScript,
     /// Script text in a `|` or `>` block, where a `#` is not a YAML comment.
     ScriptBlock,
-    /// Part of a `{ ... }` or `[ ... ]`, whose scripts are in `Layout::flow_scripts`.
-    Flow,
+    /// Part of a quoted value, a `{ ... }` or a `[ ... ]`. The scripts in those are in
+    /// `Layout::quoted_scripts`.
+    Quoted,
 }
 
 /// A value that can go on over the next lines.
@@ -85,13 +84,11 @@ struct OpenValue {
     inner: Option<usize>,
 }
 
-/// A quoted script in a `{ ... }` or `[ ... ]`, as a range in the file. An unquoted value can't hold
-/// the braces of a `${{ }}` there.
-struct FlowScript {
+/// A quoted script, as a range in the file.
+struct QuotedScript {
     start: usize,
     end: usize,
-    /// How the value writes a `'`.
-    quote: &'static str,
+    quote: u8,
 }
 
 /// An open `{` or `[`.
@@ -105,7 +102,7 @@ struct FlowLevel<'a> {
 }
 
 /// Where the key or value at `at` ends: at its closing quote, or at what can't be in a plain one.
-fn flow_scalar_end(bytes: &[u8], at: usize) -> usize {
+fn scalar_end(bytes: &[u8], at: usize) -> usize {
     let first = bytes[at];
     let mut end = at + 1;
     while let Some(&byte) = bytes.get(end) {
@@ -129,13 +126,14 @@ fn flow_scalar_end(bytes: &[u8], at: usize) -> usize {
 }
 
 /// Reads the `{ ... }` or `[ ... ]` at `start`, which can go on over many lines, and returns where it
-/// ends. `key` owns it, and `parent` is the key above.
+/// ends. `key` owns it, and `parent` is the key above. Only a quoted value in it can hold the braces
+/// of a `${{ }}`.
 fn read_flow<'a>(
     src: &'a str,
     start: usize,
     parent: &'a str,
     key: &'a str,
-    scripts: &mut Vec<FlowScript>,
+    scripts: &mut Vec<QuotedScript>,
 ) -> usize {
     let bytes = src.as_bytes();
     let mut levels: Vec<FlowLevel> = Vec::new();
@@ -178,17 +176,19 @@ fn read_flow<'a>(
             _ => {
                 let quoted = matches!(byte, b'\'' | b'"');
                 let from = at + usize::from(quoted);
-                let to = flow_scalar_end(bytes, at);
+                let to = scalar_end(bytes, at);
                 at = to + usize::from(quoted);
                 match levels.last_mut() {
                     Some(level) if level.mapping && !level.in_value => {
                         level.key = src[from..to].trim_end();
                     }
-                    _ if quoted && one_line_script(above, owner) => scripts.push(FlowScript {
-                        start: from,
-                        end: to,
-                        quote: if byte == b'\'' { "''" } else { "'" },
-                    }),
+                    _ if quoted && one_line_script(above, owner) => {
+                        scripts.push(QuotedScript {
+                            start: from,
+                            end: to,
+                            quote: byte,
+                        });
+                    }
                     _ => {}
                 }
             }
@@ -203,12 +203,13 @@ struct Layout {
     /// By line number; index 0 is unused.
     lines: Vec<Held>,
     /// In file order.
-    flow_scripts: Vec<FlowScript>,
+    quoted_scripts: Vec<QuotedScript>,
 }
 
 fn workflow_layout(text: &Text) -> Layout {
-    let mut flow_scripts = Vec::new();
-    let mut flow_end = 0;
+    let mut quoted_scripts = Vec::new();
+    // Where the quoted value, `{ ... }` or `[ ... ]` being read ends.
+    let mut read_to = 0;
     let mut lines = vec![Held::Data; text.line_of(text.src.len()) + 1];
     // The keys above the line: column, name, and whether a value below it is a script.
     let mut keys: Vec<(usize, &str, bool)> = Vec::new();
@@ -217,8 +218,8 @@ fn workflow_layout(text: &Text) -> Layout {
         let line = text.line(n).trim_end();
         let mut content = line.trim_start();
         let indent = line.len() - content.len();
-        if text.line_start(n) < flow_end {
-            *held = Held::Flow;
+        if text.line_start(n) < read_to {
+            *held = Held::Quoted;
             continue;
         }
         if content.is_empty() {
@@ -279,18 +280,27 @@ fn workflow_layout(text: &Text) -> Layout {
             (outer, script, content)
         };
         let value = without_properties(value);
+        let start = text.line_start(n) + line.len() - value.len();
         if value.starts_with(['{', '[']) {
             let mut owners = keys.iter().rev().map(|k| k.1);
             let key = owners.next().unwrap_or("");
             let parent = owners.next().unwrap_or("");
-            let start = text.line_start(n) + line.len() - value.len();
-            flow_end = read_flow(text.src, start, parent, key, &mut flow_scripts);
-            *held = Held::Flow;
-            continue;
+            read_to = read_flow(text.src, start, parent, key, &mut quoted_scripts);
+        } else if value.starts_with(['\'', '"']) {
+            read_to = scalar_end(text.src.as_bytes(), start);
+            if script {
+                // `afterBuild: "..."` is a script only on the lines below the key.
+                let below = *held != Held::Script;
+                quoted_scripts.push(QuotedScript {
+                    start: if below { start + value.len() } else { start },
+                    end: read_to,
+                    quote: value.as_bytes()[0],
+                });
+            }
         }
-        let quoted = value.starts_with('\'');
-        if quoted && *held == Held::Script {
-            *held = Held::QuotedScript;
+        if read_to > start {
+            *held = Held::Quoted;
+            continue;
         }
         // Text of no key, such as `---`, owns nothing.
         if keys.is_empty() || value.is_empty() || value.starts_with('*') {
@@ -302,7 +312,6 @@ fn workflow_layout(text: &Text) -> Layout {
             held: match script {
                 false => Held::Data,
                 true if block.is_some() => Held::ScriptBlock,
-                true if quoted => Held::QuotedScript,
                 true => Held::Script,
             },
             block: block.is_some(),
@@ -313,7 +322,7 @@ fn workflow_layout(text: &Text) -> Layout {
     }
     Layout {
         lines,
-        flow_scripts,
+        quoted_scripts,
     }
 }
 
@@ -1267,7 +1276,7 @@ pub fn keep(file: &FileInfo, text: &Text, f: &Finding, hcl: &mut HclWalk) -> boo
                 .get_or_insert_with(|| workflow_layout(text));
             let held = layout.lines[f.line];
             let code = match held {
-                Held::ScriptBlock | Held::Flow => line,
+                Held::ScriptBlock | Held::Quoted => line,
                 _ => &line[..yaml_comment_start(line).unwrap_or(line.len())],
             };
             code.match_indices("${{").any(|(at, open)| {
@@ -1275,14 +1284,13 @@ pub fn keep(file: &FileInfo, text: &Text, f: &Finding, hcl: &mut HclWalk) -> boo
                 let quote = match held {
                     Held::Data => None,
                     Held::Script | Held::ScriptBlock => Some("'"),
-                    Held::QuotedScript => Some("''"),
-                    Held::Flow => {
-                        let scripts = &layout.flow_scripts;
-                        let script = scripts.partition_point(|s| s.end <= at);
-                        scripts
-                            .get(script)
+                    Held::Quoted => {
+                        let scripts = &layout.quoted_scripts;
+                        let script = scripts.get(scripts.partition_point(|s| s.end <= at));
+                        // A single-quoted value writes each `'` twice.
+                        script
                             .filter(|s| s.start <= at)
-                            .map(|s| s.quote)
+                            .map(|s| if s.quote == b'\'' { "''" } else { "'" })
                     }
                 };
                 // An expression can end on a later line, so read it from the whole file.

@@ -247,5 +247,12 @@ jobs:
           BRANCH:
             ${{ github.head_ref }} # run: no
         run: echo "$BRANCH"
+  quoted-over-lines:
+    steps:
+      - run: "echo a
+          # ${{ github.head_ref }}"
+      - run: 'echo a
+          b' # ${{ github.head_ref }}
+      - run: echo "${{ github.head_ref }}"
 concurrency:
   group: ci-${{ github.head_ref || github.run_id }}
