@@ -121,13 +121,14 @@ fn held_by_lines(text: &Text) -> Vec<Held> {
                 .or(c.get(2))
                 .or(c.get(3))
                 .map_or("", |k| k.as_str());
-            // A variable is how a script gets outside text safely, whatever its name.
+            // A variable is how a script gets outside text safely, and an output is only a value,
+            // whatever its name.
             let parent = keys.last().map_or("", |k| k.1);
-            let in_env = parent == "env";
-            if !in_env && matches!(key, "run" | "script") || parent == "with" && command_key(key) {
+            let data = matches!(parent, "env" | "outputs");
+            if !data && matches!(key, "run" | "script") || parent == "with" && command_key(key) {
                 *held = Held::Script;
             }
-            let script = !in_env && script_key(key);
+            let script = !data && script_key(key);
             keys.push((column, key, script));
             (column, script, c.get(4).map_or("", |v| v.as_str()))
         } else {

@@ -158,5 +158,10 @@ jobs:
           ref-before: ${{ github.head_ref }}
           message: Built ${{ github.head_ref }}
           command: echo "${{ github.head_ref == 'main' }}"
+  output-values:
+    outputs:
+      report_command: |
+        ${{ github.head_ref || github.ref_name }}
+      run: ${{ github.head_ref || github.ref_name }}
 concurrency:
   group: ci-${{ github.head_ref || github.run_id }}
