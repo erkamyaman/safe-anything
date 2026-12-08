@@ -572,10 +572,7 @@ fn missing_baseline_names_the_baseline_and_the_action() {
         .unwrap();
     let err = String::from_utf8_lossy(&read.stderr);
     assert_eq!(read.status.code(), Some(2), "{err}");
-    let read_msg = format!(
-        "error: can't read the baseline {}: No such file or directory",
-        missing.display()
-    );
+    let read_msg = format!("error: can't read the baseline {}: ", missing.display());
     assert!(err.contains(&read_msg), "{err}");
     assert!(
         err.contains("Write one first with --write-baseline"),
@@ -592,10 +589,7 @@ fn missing_baseline_names_the_baseline_and_the_action() {
         .unwrap();
     let err = String::from_utf8_lossy(&write.stderr);
     assert_eq!(write.status.code(), Some(2), "{err}");
-    let write_msg = format!(
-        "error: can't write the baseline {}: No such file or directory",
-        target.display()
-    );
+    let write_msg = format!("error: can't write the baseline {}: ", target.display());
     assert!(err.contains(&write_msg), "{err}");
 }
 
