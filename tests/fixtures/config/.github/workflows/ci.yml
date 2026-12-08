@@ -207,5 +207,10 @@ jobs:
       - run: |
           # ${{ don't }}
           echo ${{ github.head_ref }} 'a'
+  index-names:
+    steps:
+      - run: echo "${{ format('{0}', github['head_ref']) }}"
+      - run: 'echo ${{ github.event.pull_request[''title''] || 1 }}'
+      - run: echo "${{ github['head_ref_name'] }} ${{ inputs['head_ref'] }}"
 concurrency:
   group: ci-${{ github.head_ref || github.run_id }}

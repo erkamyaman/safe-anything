@@ -112,3 +112,5 @@ install.ps1:10 config.remote-script
 .github/workflows/ci.yml:198 config.gha-script-injection
 .github/workflows/ci.yml:202 config.gha-script-injection
 .github/workflows/ci.yml:209 config.gha-script-injection
+.github/workflows/ci.yml:212 config.gha-script-injection
+.github/workflows/ci.yml:213 config.gha-script-injection

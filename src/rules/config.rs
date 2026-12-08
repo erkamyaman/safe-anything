@@ -692,6 +692,31 @@ fn gha_constant(word: &str) -> Option<bool> {
     }
 }
 
+/// The name, number or index at the start of `rest`, and what follows it. `github['head_ref']` is
+/// read as `github.head_ref`, which is the same field.
+fn gha_name<'a>(mut rest: &'a str, quote: &str) -> (String, &'a str) {
+    let mut name = String::new();
+    loop {
+        let end = rest
+            .find(|c: char| !c.is_ascii_alphanumeric() && !"_-.*[]".contains(c))
+            .unwrap_or(rest.len());
+        name.push_str(&rest[..end]);
+        rest = rest[end..].trim_start();
+        let index = rest
+            .strip_prefix(quote)
+            .filter(|_| name.ends_with('['))
+            .and_then(|index| index.split_once(quote))
+            .and_then(|(index, after)| Some((index, after.trim_start().strip_prefix(']')?)));
+        let Some((index, after)) = index else {
+            return (name, rest);
+        };
+        name.pop();
+        name.push('.');
+        name.push_str(index);
+        rest = after;
+    }
+}
+
 /// Whether the result of a `${{ }}` expression can be text an outsider controls. `expr` starts
 /// after the `${{`, and `quote` is how its strings are quoted: `'`, or `''` inside a single-quoted
 /// YAML value. Keeps its own stack, so deep brackets in a hostile file can't overflow ours.
@@ -702,12 +727,9 @@ fn gives_outside_text(expr: &str, quote: &str) -> bool {
         if group.argument == 0 && !rest.starts_with(['\'', ',', ')']) {
             group.literal = false;
         }
-        let word = rest
-            .find(|c: char| !c.is_ascii_alphanumeric() && !"_-.*[]".contains(c))
-            .unwrap_or(rest.len());
-        if word > 0 {
-            let (name, after) = rest.split_at(word);
-            rest = after.trim_start();
+        let (name, after) = gha_name(rest, quote);
+        if !name.is_empty() {
+            rest = after;
             if let Some(args) = rest.strip_prefix('(') {
                 groups.push(GhaGroup::new(if name.eq_ignore_ascii_case("format") {
                     GhaKind::Format
@@ -716,8 +738,8 @@ fn gives_outside_text(expr: &str, quote: &str) -> bool {
                 }));
                 rest = args;
             } else {
-                group.operand |= GHA_OUTSIDE.is_match(name);
-                group.truth = gha_constant(name);
+                group.operand |= GHA_OUTSIDE.is_match(&name);
+                group.truth = gha_constant(&name);
             }
         } else if rest.starts_with("}}") {
             group.end_side();
@@ -1471,6 +1493,18 @@ mod tests {
             ("format('{0}', 1 || 2, github.head_ref) }}", false),
             ("format('{0}', format('{0}', 1, github.head_ref)) }}", false),
             ("format('{1}', format('{0}', github.head_ref), 1) }}", false),
+            ("github['head_ref'] }}", true),
+            ("github[ 'event' ]['issue'].title }}", true),
+            ("github.event.commits[0]['message'] }}", true),
+            (
+                "matrix['a'] && github.event.pull_request.labels.*['name'] }}",
+                true,
+            ),
+            ("github['head_ref'] == 'main' }}", false),
+            ("github['head_ref_name'] }}", false),
+            ("github['head_ref'].x }}", false),
+            ("github[inputs.a] }}", false),
+            ("github['head_ref'", false),
             ("github.head_ref == 'main' }}", false),
             ("'main' != github.head_ref }}", false),
             ("!github.head_ref }}", false),
