@@ -160,7 +160,8 @@ fn write_baseline(file: &Path, findings: &[Finding]) -> Result<(), String> {
         findings,
     })
     .unwrap();
-    write_atomic(file, &(json + "\n")).map_err(|e| format!("{}: {e}", file.display()))
+    write_atomic(file, &(json + "\n"))
+        .map_err(|e| format!("can't write the baseline {}: {e}", file.display()))
 }
 
 /// Where a write to `file` lands: the file itself, or, for a symbolic link, what it points to,
@@ -267,7 +268,16 @@ fn print_out(text: &str) -> std::io::Result<()> {
 
 /// Reads a `--write-baseline` file into a count per finding.
 fn load_baseline(file: &Path) -> Result<HashMap<Known, usize>, String> {
-    let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    // The path usually comes from a flag or the action's `baseline` input, and a first run has no
+    // baseline yet, so the message names the file's role and says how to make one (#343).
+    let text = std::fs::read_to_string(file).map_err(|e| {
+        let hint = if e.kind() == std::io::ErrorKind::NotFound {
+            " (write one first with --write-baseline)"
+        } else {
+            ""
+        };
+        format!("can't read the baseline {}: {e}{hint}", file.display())
+    })?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     let baseline: Baseline = serde_json::from_str(text)
         .ok()

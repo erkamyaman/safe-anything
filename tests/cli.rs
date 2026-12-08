@@ -552,7 +552,27 @@ fn baseline_hides_known_findings_only() {
     std::fs::write(&baseline, "{\"findings\": []}").unwrap();
     assert_eq!(scan(&with_baseline).0, 2);
     std::fs::remove_file(&baseline).unwrap();
-    assert_eq!(scan(&with_baseline).0, 2);
+    let (code, _, err) = scan(&with_baseline);
+    assert_eq!(code, 2);
+    // The message says which file it is about and how to get one (#343).
+    assert!(
+        err.contains(&format!(
+            "error: can't read the baseline {}: ",
+            baseline.display()
+        )) && err.contains("(write one first with --write-baseline)"),
+        "{err}"
+    );
+    // The same for a baseline that cannot be written.
+    let missing = dir.join("no-such-dir").join("baseline.json");
+    let (code, _, err) = scan(&["--write-baseline", missing.to_str().unwrap()]);
+    assert_eq!(code, 2);
+    assert!(
+        err.contains(&format!(
+            "error: can't write the baseline {}: ",
+            missing.display()
+        )) && !err.contains("--write-baseline)"),
+        "{err}"
+    );
 }
 
 #[test]
