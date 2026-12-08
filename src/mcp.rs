@@ -248,9 +248,7 @@ mod tests {
     #[test]
     fn a_blank_path_is_a_missing_path() {
         for path in ["", " "] {
-            let r = call(
-                &json!({"name": "scan", "arguments": {"path": path, "offline": true}}),
-            );
+            let r = call(&json!({"name": "scan", "arguments": {"path": path, "offline": true}}));
             assert_eq!(r["isError"], true);
             assert_eq!(r["content"][0]["text"], "`path` is required");
         }
