@@ -57,6 +57,8 @@ fn script_key(key: &str) -> bool {
 enum Held {
     Data,
     Script,
+    /// Script text in a single-quoted value, where YAML writes each `'` twice.
+    QuotedScript,
     /// Script text in a `|` or `>` block, where a `#` is not a YAML comment.
     ScriptBlock,
     /// A `{ key: value }` mapping, which has its own keys.
@@ -67,7 +69,7 @@ enum Held {
 struct OpenValue {
     /// Its lines are indented more than this.
     outer: usize,
-    script: bool,
+    held: Held,
     block: bool,
     /// How far a block's own lines are indented, once known.
     inner: Option<usize>,
@@ -89,15 +91,13 @@ fn held_by_lines(text: &Text) -> Vec<Held> {
         let comment = content.starts_with('#');
         if let Some(value) = open.as_mut().filter(|v| indent > v.outer) {
             if !value.block {
-                if value.script && !comment {
-                    *held = Held::Script;
+                if !comment {
+                    *held = value.held;
                 }
                 continue;
             }
             if indent >= *value.inner.get_or_insert(indent) {
-                if value.script {
-                    *held = Held::ScriptBlock;
-                }
+                *held = value.held;
                 continue;
             }
         }
@@ -144,6 +144,10 @@ fn held_by_lines(text: &Text) -> Vec<Held> {
         };
         // `steps: &name` and `run: !!str |` have an anchor or a tag before the value.
         let value = YAML_PROPERTIES.replace(value, "");
+        let quoted = value.starts_with('\'');
+        if quoted && *held == Held::Script {
+            *held = Held::QuotedScript;
+        }
         // Text of no key, such as `---`, owns nothing.
         if keys.is_empty() || value.is_empty() || value.starts_with(['#', '{', '[', '*']) {
             continue;
@@ -151,7 +155,12 @@ fn held_by_lines(text: &Text) -> Vec<Held> {
         let block = YAML_BLOCK.captures(&value);
         open = Some(OpenValue {
             outer,
-            script,
+            held: match script {
+                false => Held::Data,
+                true if block.is_some() => Held::ScriptBlock,
+                true if quoted => Held::QuotedScript,
+                true => Held::Script,
+            },
             block: block.is_some(),
             inner: block
                 .and_then(|b| b.get(1)?.as_str().parse::<usize>().ok())
@@ -274,7 +283,10 @@ pub static RULES: &[Rule] = &[
         High,
         workflow_or_action,
         // Any expression that names an outside field. `keep` reads whether its text is the result.
-        concat!(r"\$\{\{(?:[^'}$]|'[^'\n]*')*?\b", gha_outside!()),
+        concat!(
+            r"\$\{\{(?:[^'}$]|'[^'\n]*'|''[^'\n]*'')*?\b",
+            gha_outside!()
+        ),
         None,
         "Text an outsider controls (a PR title, issue body, branch name) is pasted into the workflow, so it can run commands.",
         "Pass it through an env: variable and use \"$VAR\" in the script."
@@ -582,8 +594,9 @@ impl GhaGroup {
 }
 
 /// Whether the result of a `${{ }}` expression can be text an outsider controls. `expr` starts
-/// after the `${{`. Keeps its own stack, so deep brackets in a hostile file can't overflow ours.
-fn gives_outside_text(expr: &str) -> bool {
+/// after the `${{`, and `quote` is how its strings are quoted: `'`, or `''` inside a single-quoted
+/// YAML value. Keeps its own stack, so deep brackets in a hostile file can't overflow ours.
+fn gives_outside_text(expr: &str, quote: &str) -> bool {
     let mut groups = vec![GhaGroup::default()];
     let mut rest = expr.trim_start();
     while let Some(group) = groups.last_mut() {
@@ -630,9 +643,9 @@ fn gives_outside_text(expr: &str) -> bool {
                 outer.operand |= gives;
             }
             rest = after;
-        } else if let Some(after) = rest.strip_prefix('\'') {
+        } else if let Some(after) = rest.strip_prefix(quote) {
             match after.find(['\'', '\n']) {
-                Some(end) if after[end..].starts_with('\'') => rest = &after[end + 1..],
+                Some(end) if after[end..].starts_with(quote) => rest = &after[end + quote.len()..],
                 _ => return false,
             }
         } else {
@@ -974,17 +987,25 @@ pub fn keep(file: &FileInfo, text: &Text, f: &Finding, hcl: &mut HclWalk) -> boo
             };
             // An expression can end on a later line, so read it from the whole file.
             let rest = &text.src[text.line_start(f.line)..];
-            let pasted = |start: usize, part: &str| {
+            let pasted = |start: usize, part: &str, quote: &str| {
                 part.match_indices("${{")
-                    .any(|(at, open)| gives_outside_text(&rest[start + at + open.len()..]))
+                    .any(|(at, open)| gives_outside_text(&rest[start + at + open.len()..], quote))
             };
             match held {
                 Held::Data => false,
-                Held::Script | Held::ScriptBlock => pasted(0, code),
+                Held::Script | Held::ScriptBlock => pasted(0, code, "'"),
+                Held::QuotedScript => pasted(0, code, "''"),
                 Held::Flow => YAML_FLOW_SCRIPT
                     .captures_iter(code)
                     .filter_map(|c| c.get(1))
-                    .any(|script| pasted(script.start(), script.as_str())),
+                    .any(|script| {
+                        let quote = if script.as_str().starts_with('\'') {
+                            "''"
+                        } else {
+                            "'"
+                        };
+                        pasted(script.start(), script.as_str(), quote)
+                    }),
             }
         }
         "config.privileged-container" | "config.k8s-host-access" => {
@@ -1321,7 +1342,9 @@ mod tests {
             ("'open\n' || github.head_ref }}", false),
         ] {
             let shown = &expr[..expr.len().min(60)];
-            assert_eq!(gives_outside_text(expr), outside, "{shown}");
+            assert_eq!(gives_outside_text(expr, "'"), outside, "{shown}");
+            let doubled = expr.replace('\'', "''");
+            assert_eq!(gives_outside_text(&doubled, "''"), outside, "'' {shown}");
         }
     }
 

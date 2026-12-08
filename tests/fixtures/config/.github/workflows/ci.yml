@@ -163,5 +163,15 @@ jobs:
       report_command: |
         ${{ github.head_ref || github.ref_name }}
       run: ${{ github.head_ref || github.ref_name }}
+  single-quoted:
+    steps:
+      - run: 'echo ${{ format(''{0}'', github.head_ref) }}'
+      - run: 'echo ${{ github.ref == ''refs/heads/main'' && github.head_ref }}'
+      - run: 'echo ${{ github.ref == ''refs/heads/main'' && ''a/b'' || ''github.head_ref'' }}'
+      - run:
+          'echo a
+          ${{ format(''{0}'', github.head_ref) }}'
+      - { run: 'echo ${{ format(''{0}'', github.head_ref) }}' }
+      - run: echo ${{ github.event.action != '' && github.head_ref }}
 concurrency:
   group: ci-${{ github.head_ref || github.run_id }}
