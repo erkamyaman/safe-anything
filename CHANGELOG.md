@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- CLI: a `--baseline` or `--write-baseline` file that cannot be read or written now says so: `can't read the baseline <file>` (with a hint to write one first when it is missing) or `can't write the baseline <file>`, instead of the bare `<file>: No such file or directory` (#343).
+
 - Agent: `agent.sensitive-file-access` now skips credential paths that appear under a
   forbidding instruction in the same clause (such as `Never read ~/.ssh or ~/.aws/credentials`,
   `Do not access ~/.ssh`, or `Must not touch ~/.ssh/id_rsa`). Positive reads, instructions

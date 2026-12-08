@@ -556,6 +556,47 @@ fn baseline_hides_known_findings_only() {
 }
 
 #[test]
+fn missing_baseline_names_the_baseline_and_the_action() {
+    let tmp = common::TempDir::new("baseline-missing");
+    let dir = tmp.path().to_path_buf();
+    std::fs::write(dir.join("a.py"), "x = 1\n").unwrap();
+    let bin = env!("CARGO_BIN_EXE_safe-anything");
+
+    let missing = dir.join(".safe-anything-baseline.json");
+    let read = Command::new(bin)
+        .arg(&dir)
+        .arg("--offline")
+        .arg("--baseline")
+        .arg(&missing)
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&read.stderr);
+    assert_eq!(read.status.code(), Some(2), "{err}");
+    let read_msg = format!(
+        "error: can't read the baseline {}: No such file or directory",
+        missing.display()
+    );
+    assert!(err.contains(&read_msg), "{err}");
+    assert!(err.contains("Write one first with --write-baseline"), "{err}");
+
+    let target = dir.join("ci").join("baseline.json");
+    let write = Command::new(bin)
+        .arg(&dir)
+        .arg("--offline")
+        .arg("--write-baseline")
+        .arg(&target)
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&write.stderr);
+    assert_eq!(write.status.code(), Some(2), "{err}");
+    let write_msg = format!(
+        "error: can't write the baseline {}: No such file or directory",
+        target.display()
+    );
+    assert!(err.contains(&write_msg), "{err}");
+}
+
+#[test]
 fn baseline_file_holds_no_line_text() {
     let tmp = common::TempDir::new("baseline-text");
     let file = tmp.path().join("baseline.json");
