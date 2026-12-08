@@ -212,5 +212,30 @@ jobs:
       - run: echo "${{ format('{0}', github['head_ref']) }}"
       - run: 'echo ${{ github.event.pull_request[''title''] || 1 }}'
       - run: echo "${{ github['head_ref_name'] }} ${{ inputs['head_ref'] }}"
+  flow-reader:
+    steps:
+      - uses: actions/github-script@v7
+        with: { script: "return '${{ github.head_ref }}'" }
+      - uses: nick-fields/retry@v3
+        with: { command: 'git push origin ${{ github.head_ref }}', message: '${{ github.head_ref }}' }
+      - { run: "echo
+          ${{ github.head_ref }}" }
+      - { name: "it's", run: 'echo ${{ github.head_ref }}
+          done' }
+      - { run: &cmd 'echo ${{ github.head_ref }}' }
+      - { # don't { stop
+          "env": { run: '${{ github.head_ref }}',
+            script: "${{ github.head_ref }}" },
+          "run": !!str "echo ${{ github.head_ref }}",
+        }
+      - env: { run: '${{ github.head_ref }}' }
+        run: echo "$run"
+      - uses: example/list@v1
+        with:
+          labels: [ci, # don't
+            "${{ github.head_ref }}"]
+          commands: ["echo ${{ github.head_ref }}"]
+      - &quoted "env: { a"
+      - run: echo "${{ github.head_ref }}"
 concurrency:
   group: ci-${{ github.head_ref || github.run_id }}

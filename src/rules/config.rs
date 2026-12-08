@@ -56,6 +56,12 @@ fn script_key(key: &str) -> bool {
 /// directly under these keys is a script, whatever its name.
 const DATA_PARENTS: [&str; 2] = ["env", "outputs"];
 
+/// Whether a value on the same line as its key, or in a `{ ... }` mapping, is a script.
+fn one_line_script(parent: &str, key: &str) -> bool {
+    !DATA_PARENTS.contains(&parent) && matches!(key, "run" | "script")
+        || parent == "with" && command_key(key)
+}
+
 /// What a workflow line holds.
 #[derive(Clone, Copy, PartialEq)]
 enum Held {
@@ -65,7 +71,7 @@ enum Held {
     QuotedScript,
     /// Script text in a `|` or `>` block, where a `#` is not a YAML comment.
     ScriptBlock,
-    /// A `{ key: value }` mapping, which has its own keys.
+    /// Part of a `{ ... }` or `[ ... ]`, whose scripts are in `Layout::flow_scripts`.
     Flow,
 }
 
@@ -79,8 +85,130 @@ struct OpenValue {
     inner: Option<usize>,
 }
 
-/// What each line (1-based, index 0 unused) holds, read from the key that owns it.
-fn held_by_lines(text: &Text) -> Vec<Held> {
+/// A quoted script in a `{ ... }` or `[ ... ]`, as a range in the file. An unquoted value can't hold
+/// the braces of a `${{ }}` there.
+struct FlowScript {
+    start: usize,
+    end: usize,
+    /// How the value writes a `'`.
+    quote: &'static str,
+}
+
+/// An open `{` or `[`.
+struct FlowLevel<'a> {
+    mapping: bool,
+    /// The key that owns the value being read, and the key above that one.
+    key: &'a str,
+    parent: &'a str,
+    /// In a mapping, whether the `:` after the key was read.
+    in_value: bool,
+}
+
+/// Where the key or value at `at` ends: at its closing quote, or at what can't be in a plain one.
+fn flow_scalar_end(bytes: &[u8], at: usize) -> usize {
+    let first = bytes[at];
+    let mut end = at + 1;
+    while let Some(&byte) = bytes.get(end) {
+        let next = bytes.get(end + 1).copied().unwrap_or(b'\n');
+        match first {
+            b'"' if byte == b'\\' => end += 1,
+            b'\'' if byte == b'\'' && next == b'\'' => end += 1,
+            b'"' | b'\'' if byte == first => break,
+            b'"' | b'\'' => {}
+            _ if b",[]{}".contains(&byte)
+                || byte == b':' && (next.is_ascii_whitespace() || b",[]{}".contains(&next))
+                || byte == b'#' && bytes[end - 1].is_ascii_whitespace() =>
+            {
+                break;
+            }
+            _ => {}
+        }
+        end += 1;
+    }
+    end.min(bytes.len())
+}
+
+/// Reads the `{ ... }` or `[ ... ]` at `start`, which can go on over many lines, and returns where it
+/// ends. `key` owns it, and `parent` is the key above.
+fn read_flow<'a>(
+    src: &'a str,
+    start: usize,
+    parent: &'a str,
+    key: &'a str,
+    scripts: &mut Vec<FlowScript>,
+) -> usize {
+    let bytes = src.as_bytes();
+    let mut levels: Vec<FlowLevel> = Vec::new();
+    let mut at = start;
+    while let Some(&byte) = bytes.get(at) {
+        let (owner, above) = levels.last().map_or((key, parent), |l| (l.key, l.parent));
+        match byte {
+            b'{' | b'[' => {
+                let mapping = byte == b'{';
+                levels.push(FlowLevel {
+                    mapping,
+                    key: if mapping { "" } else { owner },
+                    parent: if mapping { owner } else { above },
+                    in_value: false,
+                });
+                at += 1;
+            }
+            b'}' | b']' => {
+                levels.pop();
+                at += 1;
+                if levels.is_empty() {
+                    return at;
+                }
+            }
+            b',' | b':' => {
+                if let Some(level) = levels.last_mut().filter(|l| l.mapping) {
+                    level.in_value = byte == b':';
+                }
+                at += 1;
+            }
+            b'#' if bytes[at - 1].is_ascii_whitespace() => {
+                at += src[at..].find('\n').unwrap_or(src.len() - at);
+            }
+            b'&' | b'!' => {
+                at += src[at..]
+                    .find(|c: char| c.is_whitespace() || ",[]{}".contains(c))
+                    .unwrap_or(src.len() - at);
+            }
+            _ if byte.is_ascii_whitespace() => at += 1,
+            _ => {
+                let quoted = matches!(byte, b'\'' | b'"');
+                let from = at + usize::from(quoted);
+                let to = flow_scalar_end(bytes, at);
+                at = to + usize::from(quoted);
+                match levels.last_mut() {
+                    Some(level) if level.mapping && !level.in_value => {
+                        level.key = src[from..to].trim_end();
+                    }
+                    _ if quoted && one_line_script(above, owner) => scripts.push(FlowScript {
+                        start: from,
+                        end: to,
+                        quote: if byte == b'\'' { "''" } else { "'" },
+                    }),
+                    _ => {}
+                }
+            }
+        }
+    }
+    src.len()
+}
+
+/// What each line of a workflow holds, read from the key that owns it.
+#[derive(Default)]
+struct Layout {
+    /// By line number; index 0 is unused.
+    lines: Vec<Held>,
+    /// In file order.
+    flow_scripts: Vec<FlowScript>,
+}
+
+fn workflow_layout(text: &Text) -> Layout {
+    let mut flow_scripts = Vec::new();
+    let mut flow_end = 0;
     let mut lines = vec![Held::Data; text.line_of(text.src.len()) + 1];
     // The keys above the line: column, name, and whether a value below it is a script.
     let mut keys: Vec<(usize, &str, bool)> = Vec::new();
@@ -89,6 +217,10 @@ fn held_by_lines(text: &Text) -> Vec<Held> {
         let line = text.line(n).trim_end();
         let mut content = line.trim_start();
         let indent = line.len() - content.len();
+        if text.line_start(n) < flow_end {
+            *held = Held::Flow;
+            continue;
+        }
         if content.is_empty() {
             continue;
         }
@@ -119,6 +251,7 @@ fn held_by_lines(text: &Text) -> Vec<Held> {
         while keys.last().is_some_and(|k| k.0 >= column) {
             keys.pop();
         }
+        let content = without_properties(content);
         let (outer, script, value) = if let Some(c) = YAML_KEY.captures(content) {
             let key = c
                 .get(1)
@@ -127,7 +260,7 @@ fn held_by_lines(text: &Text) -> Vec<Held> {
                 .map_or("", |k| k.as_str());
             let parent = keys.last().map_or("", |k| k.1);
             let data = DATA_PARENTS.contains(&parent);
-            if !data && matches!(key, "run" | "script") || parent == "with" && command_key(key) {
+            if one_line_script(parent, key) {
                 *held = Held::Script;
             }
             let script = !data && script_key(key);
@@ -135,28 +268,32 @@ fn held_by_lines(text: &Text) -> Vec<Held> {
             (column, script, c.get(4).map_or("", |v| v.as_str()))
         } else {
             let script = keys.last().is_none_or(|k| k.2);
-            if content.starts_with('{') {
-                if keys.last().is_none_or(|k| !DATA_PARENTS.contains(&k.1)) {
-                    *held = Held::Flow;
-                }
-            } else if script {
+            if script {
                 *held = Held::Script;
             }
             let list_item = column > indent;
             let outer = keys.last().filter(|_| !list_item).map_or(indent, |k| k.0);
             (outer, script, content)
         };
-        // `steps: &name` and `run: !!str |` have an anchor or a tag before the value.
-        let value = YAML_PROPERTIES.replace(value, "");
+        let value = without_properties(value);
+        if value.starts_with(['{', '[']) {
+            let mut owners = keys.iter().rev().map(|k| k.1);
+            let key = owners.next().unwrap_or("");
+            let parent = owners.next().unwrap_or("");
+            let start = text.line_start(n) + line.len() - value.len();
+            flow_end = read_flow(text.src, start, parent, key, &mut flow_scripts);
+            *held = Held::Flow;
+            continue;
+        }
         let quoted = value.starts_with('\'');
         if quoted && *held == Held::Script {
             *held = Held::QuotedScript;
         }
         // Text of no key, such as `---`, owns nothing.
-        if keys.is_empty() || value.is_empty() || value.starts_with(['#', '{', '[', '*']) {
+        if keys.is_empty() || value.is_empty() || value.starts_with(['#', '*']) {
             continue;
         }
-        let block = YAML_BLOCK.captures(&value);
+        let block = YAML_BLOCK.captures(value);
         open = Some(OpenValue {
             outer,
             held: match script {
@@ -171,7 +308,15 @@ fn held_by_lines(text: &Text) -> Vec<Held> {
                 .map(|explicit| outer + explicit),
         });
     }
-    lines
+    Layout {
+        lines,
+        flow_scripts,
+    }
+}
+
+/// `steps: &name` and `run: !!str |` have an anchor or a tag before the value.
+fn without_properties(value: &str) -> &str {
+    &value[YAML_PROPERTIES.find(value).map_or(0, |p| p.end())..]
 }
 
 fn shell_or_workflow(f: &FileInfo) -> bool {
@@ -380,17 +525,6 @@ static YAML_PROPERTIES: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(?:[&!]\S*(?:\s+|$))+").unwrap());
 static YAML_BLOCK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[|>][+-]?([1-9])?[+-]?(?:\s+#.*)?$").unwrap());
-// A script in a `{ ... }` mapping. Only a quoted value can hold the braces of a `${{ }}` there.
-// `env: { ... }` and other quoted values are matched whole, without the group, to step over them.
-static YAML_FLOW_SCRIPT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r#"(?x)
-        [{,]\s*["']?env["']?\s*:\s*\{ (?: [^'"}] | '[^']*' | "(?:[^"\\]|\\.)*" )* \}
-        | [{,]\s*["']?(?:run|script)["']?\s*:\s*( '(?:[^']|'')*' | "(?:[^"\\]|\\.)*" )
-        | [{,:\[]\s*(?: '(?:[^']|'')*' | "(?:[^"\\]|\\.)*" )"#,
-    )
-    .unwrap()
-});
 // A YAML key needs a space or the line end after its colon, so `C:\Windows\...` in a `run: |`
 // block is a command, not a key.
 static STEP_KEY: LazyLock<Regex> =
@@ -895,7 +1029,7 @@ pub struct HclWalk {
 
 #[derive(Default)]
 struct FileFacts {
-    held: Option<Vec<Held>>,
+    layout: Option<Layout>,
     docker: Option<DockerFacts>,
 }
 
@@ -1123,33 +1257,34 @@ pub fn keep(file: &FileInfo, text: &Text, f: &Finding, hcl: &mut HclWalk) -> boo
         }
         "config.gha-script-injection" if workflow_or_action(file) => {
             let line = text.line(f.line);
-            let held = hcl.facts.held.get_or_insert_with(|| held_by_lines(text))[f.line];
+            let start = text.line_start(f.line);
+            let layout = hcl
+                .facts
+                .layout
+                .get_or_insert_with(|| workflow_layout(text));
+            let held = layout.lines[f.line];
             let code = match held {
-                Held::ScriptBlock => line,
+                Held::ScriptBlock | Held::Flow => line,
                 _ => &line[..yaml_comment_start(line).unwrap_or(line.len())],
             };
-            // An expression can end on a later line, so read it from the whole file.
-            let rest = &text.src[text.line_start(f.line)..];
-            let pasted = |start: usize, part: &str, quote: &str| {
-                part.match_indices("${{")
-                    .any(|(at, open)| gives_outside_text(&rest[start + at + open.len()..], quote))
-            };
-            match held {
-                Held::Data => false,
-                Held::Script | Held::ScriptBlock => pasted(0, code, "'"),
-                Held::QuotedScript => pasted(0, code, "''"),
-                Held::Flow => YAML_FLOW_SCRIPT
-                    .captures_iter(code)
-                    .filter_map(|c| c.get(1))
-                    .any(|script| {
-                        let quote = if script.as_str().starts_with('\'') {
-                            "''"
-                        } else {
-                            "'"
-                        };
-                        pasted(script.start(), script.as_str(), quote)
-                    }),
-            }
+            code.match_indices("${{").any(|(at, open)| {
+                let at = start + at;
+                let quote = match held {
+                    Held::Data => None,
+                    Held::Script | Held::ScriptBlock => Some("'"),
+                    Held::QuotedScript => Some("''"),
+                    Held::Flow => {
+                        let scripts = &layout.flow_scripts;
+                        let script = scripts.partition_point(|s| s.end <= at);
+                        scripts
+                            .get(script)
+                            .filter(|s| s.start <= at)
+                            .map(|s| s.quote)
+                    }
+                };
+                // An expression can end on a later line, so read it from the whole file.
+                quote.is_some_and(|quote| gives_outside_text(&text.src[at + open.len()..], quote))
+            })
         }
         "config.privileged-container" | "config.k8s-host-access" => {
             let line = text.line(f.line);
@@ -1532,7 +1667,7 @@ mod tests {
     #[test]
     fn script_lines_are_the_lines_of_run_and_script_blocks() {
         let src = "jobs:\n  a:\n    steps:\n      - run: |\n          one\n\n          two: 2\n      - name: x\n        script: >-\n          three\n        env:\n          K: v\n";
-        let held = held_by_lines(&Text::new(src));
+        let held = workflow_layout(&Text::new(src)).lines;
         let lines: Vec<usize> = (1..held.len())
             .filter(|&n| held[n] == Held::ScriptBlock)
             .collect();
@@ -1542,7 +1677,7 @@ mod tests {
     #[test]
     fn a_lone_dash_or_document_start_does_not_own_the_lines_below_it() {
         let src = "---\n  jobs:\n    a:\n      steps:\n        -\n          name: x\n          run: |\n            one\n        -\n          env:\n            A: b\n          run: two\n";
-        let held = held_by_lines(&Text::new(src));
+        let held = workflow_layout(&Text::new(src)).lines;
         let lines: Vec<usize> = (1..held.len()).filter(|&n| held[n] != Held::Data).collect();
         // The `run:` lines and the block; `---` is text of no key, so it counts as a script.
         assert_eq!(lines, [1, 7, 8, 12]);
