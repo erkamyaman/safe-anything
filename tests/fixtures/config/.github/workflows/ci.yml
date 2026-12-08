@@ -40,3 +40,34 @@ jobs:
         with:
           script: |
             # ${{ github.event.pull_request.body }}
+      - run: echo "${{ github.head_ref || github.ref_name }}"
+      - run: echo "${{ github.event_name == 'pull_request' && github.event.pull_request.title || 'none' }}"
+      - run: echo "${{ contains(fromJSON('["a", "b"]'), github.actor) && github.head_ref }}"
+      - run: echo "${{ format('{0}-{1}', github.run_id, github.event.issue.title) }}"
+      - run: echo "${{ github.head_ref == 'main' || github.ref_name }}"
+      - run: echo "${{ github.head_ref && 'pr' || 'push' }}"
+      - run: echo "${{ contains(github.event.pull_request.title, 'fix') && 'fix' || 'other' }}"
+      - run: echo "${{ (github.head_ref || github.ref_name) == 'main' && 'prod' || 'dev' }}"
+      - run: echo "${{ 'not || github.head_ref || here' }}"
+      - run: echo "$BRANCH"
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+      - uses: docker/metadata-action@v5
+        with:
+          tags: |
+            type=raw,value=${{ github.head_ref || github.ref_name }}
+      - uses: nick-fields/retry@v3
+        with:
+          command: |
+            git push origin ${{ github.head_ref }}
+      - uses: azure/cli@v2
+        with:
+          inlineScript: |
+            title: ${{ github.event.issue.title }}
+      - run:
+          echo "${{ github.event.pull_request.head.ref || github.ref_name }}"
+        env:
+          BRANCH:
+            ${{ github.event.pull_request.head.ref || github.ref_name }}
+concurrency:
+  group: ci-${{ github.head_ref || github.run_id }}

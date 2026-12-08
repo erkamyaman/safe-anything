@@ -75,3 +75,10 @@ install.sh:45 config.remote-script
 install.ps1:8 config.remote-script
 install.ps1:9 config.remote-script
 install.ps1:10 config.remote-script
+.github/workflows/ci.yml:43 config.gha-script-injection
+.github/workflows/ci.yml:44 config.gha-script-injection
+.github/workflows/ci.yml:45 config.gha-script-injection
+.github/workflows/ci.yml:46 config.gha-script-injection
+.github/workflows/ci.yml:62 config.gha-script-injection
+.github/workflows/ci.yml:66 config.gha-script-injection
+.github/workflows/ci.yml:68 config.gha-script-injection

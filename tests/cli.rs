@@ -77,10 +77,10 @@ fn severity_filter_keeps_exactly_the_findings_at_or_above_it() {
     let all = findings(&[&fixture("config"), "--offline", "--json"]);
     assert_eq!(
         LEVELS.map(|l| count_at(&all, l)),
-        [4, 57, 16, 0],
+        [4, 57, 23, 0],
         "findings per level in the config fixture"
     );
-    assert_eq!(all.len(), 77);
+    assert_eq!(all.len(), 84);
     let code = findings(&[&fixture("code"), "--offline", "--json"]);
     assert!(
         count_at(&code, "critical") > 0,
@@ -107,7 +107,7 @@ fn severity_filter_keeps_exactly_the_findings_at_or_above_it() {
         "--severity",
         "high",
     ]);
-    assert_eq!(high.len(), 16);
+    assert_eq!(high.len(), 23);
     assert!(high.iter().all(|f| f["severity"] == "high"));
     let medium = findings(&[
         &fixture("config"),
@@ -122,7 +122,7 @@ fn severity_filter_keeps_exactly_the_findings_at_or_above_it() {
             count_at(&medium, "high"),
             medium.len()
         ),
-        (57, 16, 73)
+        (57, 23, 80)
     );
     let critical = findings(&[
         &fixture("config"),

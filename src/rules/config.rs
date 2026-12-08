@@ -36,13 +36,20 @@ fn workflow_or_action(f: &FileInfo) -> bool {
     workflow(f) || f.name == "action.yml" || f.name == "action.yaml"
 }
 
+/// Whether the block scalar under this key is a script: a step's own `run:`, or an input that
+/// actions run (`script`, `inlineScript`, `command`, `cmd`). Others (`tags`, `body`) are data.
+fn script_key(key: &str) -> bool {
+    let key = key.trim().trim_matches(['"', '\'']).to_ascii_lowercase();
+    matches!(key.as_str(), "run" | "command" | "cmd") || key.ends_with("script")
+}
+
 // A `#` inside a block scalar is script text, not a YAML comment.
-fn block_scalar_indent(line: &str) -> Option<(usize, Option<usize>)> {
+fn block_scalar_indent(line: &str) -> Option<(usize, Option<usize>, bool)> {
     let trimmed = line.trim_start();
     let content = trimmed.strip_prefix("- ").map_or(trimmed, str::trim_start);
     let indent = line.len() - content.len();
     let (key, value) = content.split_once(':')?;
-    if !matches!(key.trim(), "run" | "script") {
+    if key.starts_with('#') {
         return None;
     }
     let value = value.trim_start();
@@ -64,36 +71,32 @@ fn block_scalar_indent(line: &str) -> Option<(usize, Option<usize>)> {
         .find(|c| c.is_ascii_digit())
         .and_then(|c| c.to_digit(10))
         .map(|n| indent + n as usize);
-    valid.then_some((indent, explicit))
+    valid.then_some((indent, explicit, script_key(key)))
 }
 
-/// For each line (1-based, index 0 unused), whether it is script text inside a `run:` or
-/// `script:` block scalar.
-fn block_scalar_lines(text: &Text) -> Vec<bool> {
+/// For each line (1-based, index 0 unused), whether the block scalar it is in is a script, or
+/// `None` outside of one.
+fn block_scalar_lines(text: &Text) -> Vec<Option<bool>> {
     let total = text.line_of(text.src.len());
-    let mut mask = vec![false; total + 1];
-    let mut block: Option<(usize, Option<usize>)> = None;
+    let mut mask = vec![None; total + 1];
+    let mut block: Option<(usize, Option<usize>, bool)> = None;
     for (n, inside) in mask.iter_mut().enumerate().skip(1) {
         let line = text.line(n);
         let indent = line.len() - line.trim_start().len();
-        if let Some((header_indent, content_indent)) = block {
+        if let Some((header_indent, content_indent, script)) = block {
             if line.trim().is_empty() {
                 continue;
             }
-            if indent <= header_indent {
-                block = None;
-            } else {
+            if indent > header_indent {
                 let content_indent = content_indent.unwrap_or_else(|| {
-                    block = Some((header_indent, Some(indent)));
+                    block = Some((header_indent, Some(indent), script));
                     indent
                 });
-                *inside = indent >= content_indent;
+                *inside = (indent >= content_indent).then_some(script);
                 continue;
             }
         }
-        if let Some((header_indent, explicit_content_indent)) = block_scalar_indent(line) {
-            block = Some((header_indent, explicit_content_indent));
-        }
+        block = block_scalar_indent(line);
     }
     mask
 }
@@ -112,7 +115,7 @@ fn server_conf(f: &FileInfo) -> bool {
 }
 
 macro_rules! rule {
-    ($id:literal, $sev:ident, $files:ident, $pat:literal, $unless:expr, $msg:literal, $fix:literal) => {
+    ($id:literal, $sev:ident, $files:ident, $pat:expr, $unless:expr, $msg:literal, $fix:literal) => {
         Rule {
             id: $id,
             family: Family::Config,
@@ -123,6 +126,14 @@ macro_rules! rule {
             message: $msg,
             fix: $fix,
         }
+    };
+}
+
+/// What comes before an operator in a `${{ }}` expression. A quoted string and a `( ... )` group
+/// are read whole, so the `||` in `(a || b) == 'main'` is not taken for one that gives the result.
+macro_rules! gha_operands {
+    () => {
+        r"(?:[^'(){}\n]|'[^'\n]*'|\((?:[^'()\n]|'[^'\n]*'|\((?:[^'()\n]|'[^'\n]*')*\))*\))*"
     };
 }
 
@@ -203,7 +214,17 @@ pub static RULES: &[Rule] = &[
         "config.gha-script-injection",
         High,
         workflow_or_action,
-        r"\$\{\{\s*github\.(?:event\.(?:issue|pull_request|comment|review|review_comment|discussion|head_commit|commits|pages)[\w.\[\]*]*\.(?:title|body|message|name|label|ref|email|default_branch)|event\.workflow_run\.(?:head_branch|display_title|head_commit\.(?:message|(?:author|committer)\.(?:name|email)))|head_ref)\s*\}\}",
+        // The text reaches the script when it is the whole expression, a side of `||`, the right side
+        // of `&&`, or an argument of `format`. Compared or tested, it only gives true or false.
+        concat!(
+            r"\$\{\{\s*(?:",
+            gha_operands!(),
+            r"(?:\|\||&&)\s*)?(?:(?i:format)\s*\(",
+            gha_operands!(),
+            r"(?:,|\|\||&&)\s*)?",
+            r"github\.(?:event\.(?:issue|pull_request|comment|review|review_comment|discussion|head_commit|commits|pages)[\w.\[\]*]*\.(?:title|body|message|name|label|ref|email|default_branch)|event\.workflow_run\.(?:head_branch|display_title|head_commit\.(?:message|(?:author|committer)\.(?:name|email)))|head_ref)",
+            r"\s*(?:\}\}|\|\||[,)])"
+        ),
         None,
         "Text an outsider controls (a PR title, issue body, branch name) is pasted into the workflow, so it can run commands.",
         "Pass it through an env: variable and use \"$VAR\" in the script."
@@ -575,7 +596,7 @@ pub struct HclWalk {
 
 #[derive(Default)]
 struct FileFacts {
-    script_lines: Option<Vec<bool>>,
+    script_lines: Option<Vec<Option<bool>>>,
     docker: Option<DockerFacts>,
 }
 
@@ -807,8 +828,8 @@ pub fn keep(file: &FileInfo, text: &Text, f: &Finding, hcl: &mut HclWalk) -> boo
                 .facts
                 .script_lines
                 .get_or_insert_with(|| block_scalar_lines(text))[f.line];
-            if in_script {
-                return true;
+            if let Some(script) = in_script {
+                return script;
             }
             if let Some(comment) = yaml_comment_start(line) {
                 let code = &line[..comment];
@@ -816,10 +837,18 @@ pub fn keep(file: &FileInfo, text: &Text, f: &Finding, hcl: &mut HclWalk) -> boo
                     return false;
                 }
             }
-            !line.trim_start().starts_with('#')
-                && YAML_KEY
-                    .captures(line)
-                    .is_none_or(|c| &c[1] == "run" || &c[1] == "script")
+            if line.trim_start().starts_with('#') {
+                return false;
+            }
+            match YAML_KEY.captures(line) {
+                Some(c) => &c[1] == "run" || &c[1] == "script",
+                // A value wrapped onto the line after its `key:`.
+                None => text
+                    .line(f.line.max(2) - 1)
+                    .trim()
+                    .strip_suffix(':')
+                    .is_none_or(|key| script_key(key.trim_start_matches("- "))),
+            }
         }
         "config.privileged-container" | "config.k8s-host-access" => {
             let line = text.line(f.line);
@@ -1130,7 +1159,7 @@ mod tests {
     fn script_lines_are_the_lines_of_run_and_script_blocks() {
         let src = "jobs:\n  a:\n    steps:\n      - run: |\n          one\n\n          two: 2\n      - name: x\n        script: >-\n          three\n        env:\n          K: v\n";
         let mask = block_scalar_lines(&Text::new(src));
-        let lines: Vec<usize> = (1..mask.len()).filter(|&n| mask[n]).collect();
+        let lines: Vec<usize> = (1..mask.len()).filter(|&n| mask[n] == Some(true)).collect();
         assert_eq!(lines, [5, 7, 10]);
     }
 

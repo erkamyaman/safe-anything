@@ -35,6 +35,11 @@
   `action.yaml`, at the root or in any folder such as `.github/actions/`), whose `run:` steps
   expand `${{ github.event... }}` the same way a workflow does. A value passed through `env:`
   stays quiet (#315 by @ghozali25).
+- Config: `config.gha-script-injection` now also reports outside text that reaches the script
+  through `||`, `&&` or `format(...)`, such as `${{ github.head_ref || github.ref_name }}`.
+  Comparisons and tests (`github.head_ref == 'main'`, `contains(...)`) stay quiet. In a multi-line
+  block, only `run`, `command`, `cmd` and keys ending in `script` count as scripts, so an action's
+  `tags: |` is no longer reported (#326).
 - Code: `code.weak-hash` now flags Go's `md5.Sum` and `sha1.Sum`, C#'s `MD5.Create()`,
   `SHA1.Create()`, `new MD5CryptoServiceProvider()` and `new SHA1Managed()` (namespace-qualified
   too), and Ruby's `Digest::MD5` and `Digest::SHA1`. `sha256.Sum256`, `SHA256.Create()` and
