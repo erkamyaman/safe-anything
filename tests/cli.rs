@@ -577,7 +577,10 @@ fn missing_baseline_names_the_baseline_and_the_action() {
         missing.display()
     );
     assert!(err.contains(&read_msg), "{err}");
-    assert!(err.contains("Write one first with --write-baseline"), "{err}");
+    assert!(
+        err.contains("Write one first with --write-baseline"),
+        "{err}"
+    );
 
     let target = dir.join("ci").join("baseline.json");
     let write = Command::new(bin)
