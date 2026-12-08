@@ -237,5 +237,15 @@ jobs:
           commands: ["echo ${{ github.head_ref }}"]
       - &quoted "env: { a"
       - run: echo "${{ github.head_ref }}"
+  trailing-comments:
+    steps:
+      - run:
+          echo ${{ github.head_ref }} # note: the branch
+      - run: | # note: a block
+          echo ${{ github.head_ref }} # note: the branch
+      - env:
+          BRANCH:
+            ${{ github.head_ref }} # run: no
+        run: echo "$BRANCH"
 concurrency:
   group: ci-${{ github.head_ref || github.run_id }}

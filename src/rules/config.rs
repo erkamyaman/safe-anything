@@ -241,6 +241,9 @@ fn workflow_layout(text: &Text) -> Layout {
         if comment {
             continue;
         }
+        // A `key: value` in a comment is not one.
+        let line = line[..yaml_comment_start(line).unwrap_or(line.len())].trim_end();
+        content = line.trim_start();
         while let Some(item) = content.strip_prefix("- ") {
             content = item.trim_start();
         }
@@ -290,7 +293,7 @@ fn workflow_layout(text: &Text) -> Layout {
             *held = Held::QuotedScript;
         }
         // Text of no key, such as `---`, owns nothing.
-        if keys.is_empty() || value.is_empty() || value.starts_with(['#', '*']) {
+        if keys.is_empty() || value.is_empty() || value.starts_with('*') {
             continue;
         }
         let block = YAML_BLOCK.captures(value);
@@ -524,7 +527,7 @@ static YAML_KEY: LazyLock<Regex> = LazyLock::new(|| {
 static YAML_PROPERTIES: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(?:[&!]\S*(?:\s+|$))+").unwrap());
 static YAML_BLOCK: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^[|>][+-]?([1-9])?[+-]?(?:\s+#.*)?$").unwrap());
+    LazyLock::new(|| Regex::new(r"^[|>][+-]?([1-9])?[+-]?$").unwrap());
 // A YAML key needs a space or the line end after its colon, so `C:\Windows\...` in a `run: |`
 // block is a command, not a key.
 static STEP_KEY: LazyLock<Regex> =
