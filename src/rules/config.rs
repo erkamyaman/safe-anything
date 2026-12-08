@@ -582,13 +582,21 @@ fn strip_shell_comment(line: &str, powershell: bool) -> &str {
     line
 }
 
-/// A `( ... )` in a `${{ }}` expression, or the whole expression.
-#[derive(Default)]
+/// A `( ... )` in a `${{ }}` expression, or the whole expression. `Some` is a value known to be
+/// true or false whatever the event, such as `true` or `'text'`.
 struct GhaGroup {
     /// The group gives its text on: plain brackets and `format(...)`, not `contains(...)`.
     passes: bool,
+    /// A function's arguments, whose truth says nothing about its result.
+    call: bool,
     /// An earlier side of `||`, or an earlier argument, is outside text.
     outside: bool,
+    /// The earlier sides of `||`, taken together. After a true one, the rest is never read.
+    sides: Option<bool>,
+    /// The earlier operands of `&&` on this side. After a false one, the rest is never read.
+    operands: Option<bool>,
+    /// The operand being read.
+    truth: Option<bool>,
     /// The operand being read is outside text.
     operand: bool,
     /// The operand is compared or negated, so it only gives true or false.
@@ -596,10 +604,54 @@ struct GhaGroup {
 }
 
 impl GhaGroup {
+    fn new(passes: bool) -> Self {
+        Self {
+            passes,
+            call: false,
+            outside: false,
+            sides: Some(false),
+            operands: Some(true),
+            truth: None,
+            operand: false,
+            tested: false,
+        }
+    }
+
+    /// At `&&`: the left side is the result only when it is empty or false.
     fn end_operand(&mut self) {
-        self.outside |= self.operand && !self.tested;
+        let truth = self.truth.take().filter(|_| !self.tested);
+        self.operands = match (self.operands, truth) {
+            (Some(false), _) | (_, Some(false)) => Some(false),
+            (Some(true), Some(true)) => Some(true),
+            _ => None,
+        };
         self.operand = false;
         self.tested = false;
+    }
+
+    /// At `||`, or where the group or argument ends.
+    fn end_side(&mut self) {
+        let read = self.sides != Some(true) && self.operands != Some(false);
+        self.outside |= self.operand && !self.tested && read;
+        self.end_operand();
+        self.sides = match (self.sides, self.operands) {
+            (Some(true), _) | (_, Some(true)) => Some(true),
+            (Some(false), Some(false)) => Some(false),
+            _ => None,
+        };
+        self.operands = Some(true);
+    }
+}
+
+/// Whether a word in an expression is a constant that is always true or always false.
+fn gha_constant(word: &str) -> Option<bool> {
+    match word {
+        "true" => Some(true),
+        "false" | "null" => Some(false),
+        _ if word.starts_with(|c: char| c.is_ascii_digit()) => {
+            word.parse::<f64>().ok().map(|n| n != 0.0)
+        }
+        _ => None,
     }
 }
 
@@ -607,7 +659,7 @@ impl GhaGroup {
 /// after the `${{`, and `quote` is how its strings are quoted: `'`, or `''` inside a single-quoted
 /// YAML value. Keeps its own stack, so deep brackets in a hostile file can't overflow ours.
 fn gives_outside_text(expr: &str, quote: &str) -> bool {
-    let mut groups = vec![GhaGroup::default()];
+    let mut groups = vec![GhaGroup::new(true)];
     let mut rest = expr.trim_start();
     while let Some(group) = groups.last_mut() {
         let word = rest
@@ -617,45 +669,50 @@ fn gives_outside_text(expr: &str, quote: &str) -> bool {
             let (name, after) = rest.split_at(word);
             rest = after.trim_start();
             if let Some(args) = rest.strip_prefix('(') {
-                groups.push(GhaGroup {
-                    passes: name.eq_ignore_ascii_case("format"),
-                    ..GhaGroup::default()
-                });
+                let mut call = GhaGroup::new(name.eq_ignore_ascii_case("format"));
+                call.call = true;
+                groups.push(call);
                 rest = args;
             } else {
                 group.operand |= GHA_OUTSIDE.is_match(name);
+                group.truth = gha_constant(name);
             }
         } else if rest.starts_with("}}") {
-            group.end_operand();
+            group.end_side();
             return group.outside && groups.len() == 1;
-        } else if let Some(after) = rest.strip_prefix("||").or(rest.strip_prefix(',')) {
-            group.end_operand();
+        } else if let Some(after) = rest.strip_prefix("||") {
+            group.end_side();
+            rest = after;
+        } else if let Some(after) = rest.strip_prefix(',') {
+            group.end_side();
+            group.sides = Some(false);
             rest = after;
         } else if let Some(after) = rest.strip_prefix("&&") {
-            // The left side is the result only when it is empty or false.
-            group.operand = false;
-            group.tested = false;
+            group.end_operand();
             rest = after;
         } else if let Some(after) = rest.strip_prefix(['=', '!', '<', '>']) {
             group.tested = true;
             rest = after;
         } else if let Some(after) = rest.strip_prefix('(') {
-            groups.push(GhaGroup {
-                passes: true,
-                ..GhaGroup::default()
-            });
+            groups.push(GhaGroup::new(true));
             rest = after;
         } else if let Some(after) = rest.strip_prefix(')') {
-            group.end_operand();
+            group.end_side();
             let gives = group.passes && group.outside;
+            let truth = group.sides.filter(|_| !group.call);
             groups.pop();
             if let Some(outer) = groups.last_mut() {
                 outer.operand |= gives;
+                outer.truth = truth;
             }
             rest = after;
         } else if let Some(after) = rest.strip_prefix(quote) {
             match after.find(['\'', '\n']) {
-                Some(end) if after[end..].starts_with(quote) => rest = &after[end + quote.len()..],
+                Some(end) if after[end..].starts_with(quote) => {
+                    // A quote inside a string is doubled, so it reads as two strings in a row.
+                    group.truth = Some(end > 0 || group.truth.is_some());
+                    rest = &after[end + quote.len()..];
+                }
                 _ => return false,
             }
         } else {
@@ -1338,6 +1395,20 @@ mod tests {
             ("format(github.event.issue.title, 1) }}", true),
             ("format('it''s {0}', github.head_ref) }}", true),
             (&nested, true),
+            ("github.actor && true || github.head_ref }}", true),
+            ("github.actor || false || github.head_ref }}", true),
+            ("true == github.actor || github.head_ref }}", true),
+            ("!true || github.head_ref }}", true),
+            ("format('{1}', true || 1, github.head_ref) }}", true),
+            ("contains('a', true) || github.head_ref }}", true),
+            ("matrix.a['b'] || github.head_ref }}", true),
+            ("'' || 0 || null || github.head_ref }}", true),
+            ("'''' && github.head_ref }}", true),
+            ("true || github.head_ref }}", false),
+            ("github.actor || 'x' || github.head_ref }}", false),
+            ("github.actor && false && github.head_ref }}", false),
+            ("(github.actor || 1) || github.head_ref }}", false),
+            ("(0 || '') && github.head_ref }}", false),
             ("github.head_ref == 'main' }}", false),
             ("'main' != github.head_ref }}", false),
             ("!github.head_ref }}", false),

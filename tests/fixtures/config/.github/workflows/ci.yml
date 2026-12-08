@@ -184,5 +184,11 @@ jobs:
       - env:
           { run: '${{ github.head_ref || github.ref_name }}' }
         run: echo "$run"
+  constant-conditions:
+    steps:
+      - run: echo "${{ true || github.head_ref }}"
+      - run: echo "${{ false && github.head_ref }}"
+      - run: echo "${{ false || github.head_ref }}"
+      - run: echo "${{ true && github.head_ref }}"
 concurrency:
   group: ci-${{ github.head_ref || github.run_id }}
