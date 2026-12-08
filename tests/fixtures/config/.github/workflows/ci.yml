@@ -190,5 +190,11 @@ jobs:
       - run: echo "${{ false && github.head_ref }}"
       - run: echo "${{ false || github.head_ref }}"
       - run: echo "${{ true && github.head_ref }}"
+  format-arguments:
+    steps:
+      - run: echo "${{ format('{0}', github.run_id, github.head_ref) }}"
+      - run: echo "${{ format('{1}', github.run_id, github.head_ref) }}"
+      - run: 'echo ${{ format(''it''''s {0}'', github.run_id, github.head_ref) }}'
+      - run: 'echo ${{ format(''it''''s {1}'', github.run_id, github.head_ref) }}'
 concurrency:
   group: ci-${{ github.head_ref || github.run_id }}

@@ -582,14 +582,29 @@ fn strip_shell_comment(line: &str, powershell: bool) -> &str {
     line
 }
 
+/// What a `( ... )` in a `${{ }}` expression does with the text in it.
+#[derive(PartialEq)]
+enum GhaKind {
+    /// Plain brackets, or the whole expression: gives it on.
+    Brackets,
+    /// `format(...)`: gives on the arguments its template names.
+    Format,
+    /// Any other function, such as `contains(...)`: does not give it on.
+    Other,
+}
+
 /// A `( ... )` in a `${{ }}` expression, or the whole expression. `Some` is a value known to be
 /// true or false whatever the event, such as `true` or `'text'`.
 struct GhaGroup {
-    /// The group gives its text on: plain brackets and `format(...)`, not `contains(...)`.
-    passes: bool,
-    /// A function's arguments, whose truth says nothing about its result.
-    call: bool,
-    /// An earlier side of `||`, or an earlier argument, is outside text.
+    kind: GhaKind,
+    /// An earlier argument that the group gives on is outside text.
+    gives: bool,
+    /// How many arguments came before this one.
+    argument: usize,
+    /// The first argument is only a string, so `named` has every argument a template uses.
+    literal: bool,
+    named: HashSet<usize>,
+    /// An earlier side of `||` in this argument is outside text.
     outside: bool,
     /// The earlier sides of `||`, taken together. After a true one, the rest is never read.
     sides: Option<bool>,
@@ -604,10 +619,13 @@ struct GhaGroup {
 }
 
 impl GhaGroup {
-    fn new(passes: bool) -> Self {
+    fn new(kind: GhaKind) -> Self {
         Self {
-            passes,
-            call: false,
+            kind,
+            gives: false,
+            argument: 0,
+            literal: true,
+            named: HashSet::new(),
             outside: false,
             sides: Some(false),
             operands: Some(true),
@@ -629,7 +647,7 @@ impl GhaGroup {
         self.tested = false;
     }
 
-    /// At `||`, or where the group or argument ends.
+    /// At `||`, or where an argument ends.
     fn end_side(&mut self) {
         let read = self.sides != Some(true) && self.operands != Some(false);
         self.outside |= self.operand && !self.tested && read;
@@ -641,6 +659,30 @@ impl GhaGroup {
         };
         self.operands = Some(true);
     }
+
+    /// At `,`, or where the group ends, after `end_side`.
+    fn end_argument(&mut self) {
+        // `{0}` is the argument after the template.
+        let template = self.argument == 0 || !self.literal;
+        self.gives |= self.outside
+            && match self.kind {
+                GhaKind::Brackets => true,
+                GhaKind::Format => template || self.named.contains(&(self.argument - 1)),
+                GhaKind::Other => false,
+            };
+        self.argument += 1;
+        self.outside = false;
+        self.sides = Some(false);
+    }
+}
+
+/// The numbers in a `format` template's `{0}`, `{1}`. An escaped `{{0}}` counts too: one too many
+/// is a false alarm, one too few hides an injection.
+fn placeholders(template: &str) -> impl Iterator<Item = usize> {
+    template.split('{').skip(1).filter_map(|part| {
+        let end = part.find(|c: char| !c.is_ascii_digit())?;
+        part[..end].parse().ok()
+    })
 }
 
 /// Whether a word in an expression is a constant that is always true or always false.
@@ -659,9 +701,12 @@ fn gha_constant(word: &str) -> Option<bool> {
 /// after the `${{`, and `quote` is how its strings are quoted: `'`, or `''` inside a single-quoted
 /// YAML value. Keeps its own stack, so deep brackets in a hostile file can't overflow ours.
 fn gives_outside_text(expr: &str, quote: &str) -> bool {
-    let mut groups = vec![GhaGroup::new(true)];
+    let mut groups = vec![GhaGroup::new(GhaKind::Brackets)];
     let mut rest = expr.trim_start();
     while let Some(group) = groups.last_mut() {
+        if group.argument == 0 && !rest.starts_with(['\'', ',', ')']) {
+            group.literal = false;
+        }
         let word = rest
             .find(|c: char| !c.is_ascii_alphanumeric() && !"_-.*[]".contains(c))
             .unwrap_or(rest.len());
@@ -669,9 +714,11 @@ fn gives_outside_text(expr: &str, quote: &str) -> bool {
             let (name, after) = rest.split_at(word);
             rest = after.trim_start();
             if let Some(args) = rest.strip_prefix('(') {
-                let mut call = GhaGroup::new(name.eq_ignore_ascii_case("format"));
-                call.call = true;
-                groups.push(call);
+                groups.push(GhaGroup::new(if name.eq_ignore_ascii_case("format") {
+                    GhaKind::Format
+                } else {
+                    GhaKind::Other
+                }));
                 rest = args;
             } else {
                 group.operand |= GHA_OUTSIDE.is_match(name);
@@ -679,13 +726,14 @@ fn gives_outside_text(expr: &str, quote: &str) -> bool {
             }
         } else if rest.starts_with("}}") {
             group.end_side();
-            return group.outside && groups.len() == 1;
+            group.end_argument();
+            return group.gives && groups.len() == 1;
         } else if let Some(after) = rest.strip_prefix("||") {
             group.end_side();
             rest = after;
         } else if let Some(after) = rest.strip_prefix(',') {
             group.end_side();
-            group.sides = Some(false);
+            group.end_argument();
             rest = after;
         } else if let Some(after) = rest.strip_prefix("&&") {
             group.end_operand();
@@ -694,12 +742,14 @@ fn gives_outside_text(expr: &str, quote: &str) -> bool {
             group.tested = true;
             rest = after;
         } else if let Some(after) = rest.strip_prefix('(') {
-            groups.push(GhaGroup::new(true));
+            groups.push(GhaGroup::new(GhaKind::Brackets));
             rest = after;
         } else if let Some(after) = rest.strip_prefix(')') {
             group.end_side();
-            let gives = group.passes && group.outside;
-            let truth = group.sides.filter(|_| !group.call);
+            // The truth of a function's arguments says nothing about its result.
+            let truth = group.sides.filter(|_| group.kind == GhaKind::Brackets);
+            group.end_argument();
+            let gives = group.gives;
             groups.pop();
             if let Some(outer) = groups.last_mut() {
                 outer.operand |= gives;
@@ -711,6 +761,9 @@ fn gives_outside_text(expr: &str, quote: &str) -> bool {
                 Some(end) if after[end..].starts_with(quote) => {
                     // A quote inside a string is doubled, so it reads as two strings in a row.
                     group.truth = Some(end > 0 || group.truth.is_some());
+                    if group.kind == GhaKind::Format && group.argument == 0 {
+                        group.named.extend(placeholders(&after[..end]));
+                    }
                     rest = &after[end + quote.len()..];
                 }
                 _ => return false,
@@ -1409,6 +1462,14 @@ mod tests {
             ("github.actor && false && github.head_ref }}", false),
             ("(github.actor || 1) || github.head_ref }}", false),
             ("(0 || '') && github.head_ref }}", false),
+            ("format(inputs.a, 1, github.head_ref) }}", true),
+            ("format('{0}' || inputs.a, 1, github.head_ref) }}", true),
+            ("format(('{1}'), 1, github.head_ref) }}", true),
+            ("format('{0}{01}', 1, github.head_ref) }}", true),
+            ("format('{0}', format('{1}', 1, github.head_ref)) }}", true),
+            ("format('{0}', 1 || 2, github.head_ref) }}", false),
+            ("format('{0}', format('{0}', 1, github.head_ref)) }}", false),
+            ("format('{1}', format('{0}', github.head_ref), 1) }}", false),
             ("github.head_ref == 'main' }}", false),
             ("'main' != github.head_ref }}", false),
             ("!github.head_ref }}", false),
