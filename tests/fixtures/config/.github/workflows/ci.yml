@@ -117,5 +117,18 @@ jobs:
             # the branch
             ${{ github.head_ref || github.ref_name }}
         run: echo "$BRANCH"
+  env-values:
+    steps:
+      - env:
+          TEST_COMMAND: |
+            make ${{ github.head_ref || github.ref_name }}
+          TITLE_BEFORE: >-
+            ${{ github.event.pull_request.title || 'none' }}
+          SCRIPT:
+            ${{ github.head_ref || github.ref_name }}
+        run: $TEST_COMMAND
+  env:
+    steps:
+      - run: echo "${{ github.head_ref || github.ref_name }}"
 concurrency:
   group: ci-${{ github.head_ref || github.run_id }}

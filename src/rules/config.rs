@@ -69,8 +69,8 @@ struct OpenValue {
 /// What each line (1-based, index 0 unused) holds, read from the key that owns it.
 fn held_by_lines(text: &Text) -> Vec<Held> {
     let mut lines = vec![Held::Data; text.line_of(text.src.len()) + 1];
-    // The keys above the line: column, and whether a value below it is a script.
-    let mut keys: Vec<(usize, bool)> = Vec::new();
+    // The keys above the line: column, name, and whether a value below it is a script.
+    let mut keys: Vec<(usize, &str, bool)> = Vec::new();
     let mut open: Option<OpenValue> = None;
     for (n, held) in lines.iter_mut().enumerate().skip(1) {
         let line = text.line(n).trim_end();
@@ -114,14 +114,16 @@ fn held_by_lines(text: &Text) -> Vec<Held> {
                 .or(c.get(2))
                 .or(c.get(3))
                 .map_or("", |k| k.as_str());
-            if matches!(key, "run" | "script") {
+            // A variable is how a script gets outside text safely, whatever its name.
+            let in_env = keys.last().is_some_and(|k| k.1 == "env");
+            if !in_env && matches!(key, "run" | "script") {
                 *held = Held::Script;
             }
-            let script = script_key(key);
-            keys.push((column, script));
+            let script = !in_env && script_key(key);
+            keys.push((column, key, script));
             (column, script, c.get(4).map_or("", |v| v.as_str()))
         } else {
-            let script = keys.last().is_none_or(|k| k.1);
+            let script = keys.last().is_none_or(|k| k.2);
             // `- { run: ... }` has its own key.
             if script || content.starts_with('{') {
                 *held = Held::Script;
