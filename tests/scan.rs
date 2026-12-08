@@ -83,10 +83,7 @@ fn azure_storage_container_access_type() {
         .map(|f| f.line)
         .collect();
     found.sort();
-    let missing: Vec<usize> = [3, 7]
-        .into_iter()
-        .filter(|l| !found.contains(l))
-        .collect();
+    let missing: Vec<usize> = [3, 7].into_iter().filter(|l| !found.contains(l)).collect();
     assert!(
         missing.is_empty() && found == [3, 7],
         "missing (not found): {missing:?}; found lines: {found:?}"
