@@ -37,9 +37,10 @@
   stays quiet (#315 by @ghozali25).
 - Config: `config.gha-script-injection` now also reports outside text that reaches the script
   through `||`, `&&` or `format(...)`, such as `${{ github.head_ref || github.ref_name }}`.
-  Comparisons and tests (`github.head_ref == 'main'`, `contains(...)`) stay quiet. In a multi-line
-  block, only `run`, `prepare`, keys ending in `script` and keys with `command`, `cmd`, `before` or
-  `after` in them count as scripts, so an action's `tags: |` is no longer reported (#326).
+  Comparisons and tests (`github.head_ref == 'main'`, `contains(...)`) stay quiet. In a value
+  written over several lines, only `run`, `prepare`, keys ending in `script` and keys with
+  `command`, `cmd`, `before` or `after` in them count as scripts, so an action's `tags: |` is no
+  longer reported (#326).
 - Code: `code.weak-hash` now flags Go's `md5.Sum` and `sha1.Sum`, C#'s `MD5.Create()`,
   `SHA1.Create()`, `new MD5CryptoServiceProvider()` and `new SHA1Managed()` (namespace-qualified
   too), and Ruby's `Digest::MD5` and `Digest::SHA1`. `sha256.Sum256`, `SHA256.Create()` and

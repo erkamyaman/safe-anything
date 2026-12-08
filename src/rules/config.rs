@@ -36,10 +36,10 @@ fn workflow_or_action(f: &FileInfo) -> bool {
     workflow(f) || f.name == "action.yml" || f.name == "action.yaml"
 }
 
-/// Whether the block scalar under this key is a script: a step's own `run:`, or an input that
+/// Whether a value written below this key is a script: a step's own `run:`, or an input that
 /// actions run (`inlineScript`, `setup-command`, `afterBuild`). Others (`tags`, `body`) are data.
 fn script_key(key: &str) -> bool {
-    let key = key.trim().trim_matches(['"', '\'']).to_ascii_lowercase();
+    let key = key.to_ascii_lowercase();
     matches!(key.as_str(), "run" | "prepare")
         || key.ends_with("script")
         || ["command", "cmd", "before", "after"]
@@ -47,62 +47,106 @@ fn script_key(key: &str) -> bool {
             .any(|word| key.contains(word))
 }
 
-// A `#` inside a block scalar is script text, not a YAML comment.
-fn block_scalar_indent(line: &str) -> Option<(usize, Option<usize>, bool)> {
-    let trimmed = line.trim_start();
-    let content = trimmed.strip_prefix("- ").map_or(trimmed, str::trim_start);
-    let indent = line.len() - content.len();
-    let (key, value) = content.split_once(':')?;
-    if key.starts_with('#') {
-        return None;
-    }
-    let value = value.trim_start();
-    if !value.starts_with('|') && !value.starts_with('>') {
-        return None;
-    }
-    let indicator: Vec<char> = value[1..].split('#').next()?.trim().chars().collect();
-    let valid = match indicator.as_slice() {
-        [] => true,
-        [one] => matches!(one, '+' | '-' | '1'..='9'),
-        [one, two] => {
-            (matches!(one, '+' | '-') && matches!(two, '1'..='9'))
-                || (matches!(one, '1'..='9') && matches!(two, '+' | '-'))
-        }
-        _ => false,
-    };
-    let explicit = indicator
-        .iter()
-        .find(|c| c.is_ascii_digit())
-        .and_then(|c| c.to_digit(10))
-        .map(|n| indent + n as usize);
-    valid.then_some((indent, explicit, script_key(key)))
+/// What a workflow line holds.
+#[derive(Clone, Copy, PartialEq)]
+enum Held {
+    Data,
+    Script,
+    /// Script text in a `|` or `>` block, where a `#` is not a YAML comment.
+    ScriptBlock,
 }
 
-/// For each line (1-based, index 0 unused), whether the block scalar it is in is a script, or
-/// `None` outside of one.
-fn block_scalar_lines(text: &Text) -> Vec<Option<bool>> {
-    let total = text.line_of(text.src.len());
-    let mut mask = vec![None; total + 1];
-    let mut block: Option<(usize, Option<usize>, bool)> = None;
-    for (n, inside) in mask.iter_mut().enumerate().skip(1) {
-        let line = text.line(n);
-        let indent = line.len() - line.trim_start().len();
-        if let Some((header_indent, content_indent, script)) = block {
-            if line.trim().is_empty() {
+/// A value that can go on over the next lines.
+struct OpenValue {
+    /// Its lines are indented more than this.
+    outer: usize,
+    script: bool,
+    block: bool,
+    /// How far a block's own lines are indented, once known.
+    inner: Option<usize>,
+}
+
+/// What each line (1-based, index 0 unused) holds, read from the key that owns it.
+fn held_by_lines(text: &Text) -> Vec<Held> {
+    let mut lines = vec![Held::Data; text.line_of(text.src.len()) + 1];
+    // The keys above the line: column, and whether a value below it is a script.
+    let mut keys: Vec<(usize, bool)> = Vec::new();
+    let mut open: Option<OpenValue> = None;
+    for (n, held) in lines.iter_mut().enumerate().skip(1) {
+        let line = text.line(n).trim_end();
+        let mut content = line.trim_start();
+        let indent = line.len() - content.len();
+        if content.is_empty() {
+            continue;
+        }
+        let comment = content.starts_with('#');
+        if let Some(value) = open.as_mut().filter(|v| indent > v.outer) {
+            if !value.block {
+                if value.script && !comment {
+                    *held = Held::Script;
+                }
                 continue;
             }
-            if indent > header_indent {
-                let content_indent = content_indent.unwrap_or_else(|| {
-                    block = Some((header_indent, Some(indent), script));
-                    indent
-                });
-                *inside = (indent >= content_indent).then_some(script);
+            if indent >= *value.inner.get_or_insert(indent) {
+                if value.script {
+                    *held = Held::ScriptBlock;
+                }
                 continue;
             }
         }
-        block = block_scalar_indent(line);
+        open = None;
+        if comment {
+            continue;
+        }
+        while let Some(item) = content.strip_prefix("- ") {
+            content = item.trim_start();
+        }
+        if content == "-" {
+            continue;
+        }
+        let column = line.len() - content.len();
+        while keys.last().is_some_and(|k| k.0 >= column) {
+            keys.pop();
+        }
+        let (outer, script, value) = if let Some(c) = YAML_KEY.captures(content) {
+            let key = c
+                .get(1)
+                .or(c.get(2))
+                .or(c.get(3))
+                .map_or("", |k| k.as_str());
+            if matches!(key, "run" | "script") {
+                *held = Held::Script;
+            }
+            let script = script_key(key);
+            keys.push((column, script));
+            (column, script, c.get(4).map_or("", |v| v.as_str()))
+        } else {
+            let script = keys.last().is_none_or(|k| k.1);
+            // `- { run: ... }` has its own key.
+            if script || content.starts_with('{') {
+                *held = Held::Script;
+            }
+            let list_item = column > indent;
+            let outer = keys.last().filter(|_| !list_item).map_or(indent, |k| k.0);
+            (outer, script, content)
+        };
+        // `steps: &name` and `run: !!str |` have an anchor or a tag before the value.
+        let value = YAML_PROPERTIES.replace(value, "");
+        // Text of no key, such as `---`, owns nothing.
+        if keys.is_empty() || value.is_empty() || value.starts_with(['#', '{', '[', '*']) {
+            continue;
+        }
+        let block = YAML_BLOCK.captures(&value);
+        open = Some(OpenValue {
+            outer,
+            script,
+            block: block.is_some(),
+            inner: block
+                .and_then(|b| b.get(1)?.as_str().parse::<usize>().ok())
+                .map(|explicit| outer + explicit),
+        });
     }
-    mask
+    lines
 }
 
 fn shell_or_workflow(f: &FileInfo) -> bool {
@@ -311,8 +355,13 @@ static FROM: LazyLock<Regex> = LazyLock::new(|| {
         .unwrap()
 });
 static USER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^[ \t]*USER[ \t]+(\S+)").unwrap());
-static YAML_KEY: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"^\s*-?\s*["']?([A-Za-z_][\w-]*)["']?\s*:\s*\S"#).unwrap());
+static YAML_KEY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^(?:"([^"]*)"|'([^']*)'|([^"'{\[|>].*?))\s*:(?:\s+(.*))?$"#).unwrap()
+});
+static YAML_PROPERTIES: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(?:[&!]\S*(?:\s+|$))+").unwrap());
+static YAML_BLOCK: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[|>][+-]?([1-9])?[+-]?(?:\s+#.*)?$").unwrap());
 // A YAML key needs a space or the line end after its colon, so `C:\Windows\...` in a `run: |`
 // block is a command, not a key.
 static STEP_KEY: LazyLock<Regex> =
@@ -673,7 +722,7 @@ pub struct HclWalk {
 
 #[derive(Default)]
 struct FileFacts {
-    script_lines: Option<Vec<Option<bool>>>,
+    held: Option<Vec<Held>>,
     docker: Option<DockerFacts>,
 }
 
@@ -901,36 +950,17 @@ pub fn keep(file: &FileInfo, text: &Text, f: &Finding, hcl: &mut HclWalk) -> boo
         }
         "config.gha-script-injection" if workflow_or_action(file) => {
             let line = text.line(f.line);
-            let in_script = hcl
-                .facts
-                .script_lines
-                .get_or_insert_with(|| block_scalar_lines(text))[f.line];
-            let code = match in_script {
-                Some(_) => line,
-                None => &line[..yaml_comment_start(line).unwrap_or(line.len())],
+            let held = hcl.facts.held.get_or_insert_with(|| held_by_lines(text))[f.line];
+            let code = match held {
+                Held::ScriptBlock => line,
+                _ => &line[..yaml_comment_start(line).unwrap_or(line.len())],
             };
             // An expression can end on a later line, so read it from the whole file.
             let rest = &text.src[text.line_start(f.line)..];
-            if !code
-                .match_indices("${{")
-                .any(|(at, open)| gives_outside_text(&rest[at + open.len()..]))
-            {
-                return false;
-            }
-            if let Some(script) = in_script {
-                return script;
-            }
-            match YAML_KEY.captures(line) {
-                Some(c) => &c[1] == "run" || &c[1] == "script",
-                // `- { run: ... }` has its own key.
-                None if line.trim_start_matches([' ', '-']).starts_with('{') => true,
-                // A value wrapped onto the line after its `key:`.
-                None => text
-                    .line(f.line.max(2) - 1)
-                    .trim()
-                    .strip_suffix(':')
-                    .is_none_or(|key| script_key(key.trim_start_matches("- "))),
-            }
+            held != Held::Data
+                && code
+                    .match_indices("${{")
+                    .any(|(at, open)| gives_outside_text(&rest[at + open.len()..]))
         }
         "config.privileged-container" | "config.k8s-host-access" => {
             let line = text.line(f.line);
@@ -1273,9 +1303,20 @@ mod tests {
     #[test]
     fn script_lines_are_the_lines_of_run_and_script_blocks() {
         let src = "jobs:\n  a:\n    steps:\n      - run: |\n          one\n\n          two: 2\n      - name: x\n        script: >-\n          three\n        env:\n          K: v\n";
-        let mask = block_scalar_lines(&Text::new(src));
-        let lines: Vec<usize> = (1..mask.len()).filter(|&n| mask[n] == Some(true)).collect();
+        let held = held_by_lines(&Text::new(src));
+        let lines: Vec<usize> = (1..held.len())
+            .filter(|&n| held[n] == Held::ScriptBlock)
+            .collect();
         assert_eq!(lines, [5, 7, 10]);
+    }
+
+    #[test]
+    fn a_lone_dash_or_document_start_does_not_own_the_lines_below_it() {
+        let src = "---\n  jobs:\n    a:\n      steps:\n        -\n          name: x\n          run: |\n            one\n        -\n          env:\n            A: b\n          run: two\n";
+        let held = held_by_lines(&Text::new(src));
+        let lines: Vec<usize> = (1..held.len()).filter(|&n| held[n] != Held::Data).collect();
+        // The `run:` lines and the block; `---` is text of no key, so it counts as a script.
+        assert_eq!(lines, [1, 7, 8, 12]);
     }
 
     #[test]

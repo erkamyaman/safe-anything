@@ -90,5 +90,32 @@ jobs:
       - env:
           'BRANCH': ${{ github.head_ref }}
         run: echo "$BRANCH"
+  owner-of-the-line:
+    steps: &steps
+      - run:
+          # Branch name:
+          echo "${{ github.head_ref }}"
+      - run: 'echo branch:
+          ${{ github.head_ref }}'
+      - run: 'curl -d {
+          "branch":"a", "ref": "${{ github.head_ref }}"}'
+      - run: &post |
+          curl -d '{
+            "branch": "${{ github.head_ref }}"
+          }'
+      - uses: example/run@v1
+        with:
+          commands:
+            - make
+            - echo "${{ github.head_ref || github.ref_name }}"
+          labels:
+            - ci
+            - ${{ github.head_ref || github.ref_name }}
+      - env:
+          BRANCH:
+
+            # the branch
+            ${{ github.head_ref || github.ref_name }}
+        run: echo "$BRANCH"
 concurrency:
   group: ci-${{ github.head_ref || github.run_id }}
