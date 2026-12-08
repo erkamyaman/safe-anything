@@ -39,3 +39,11 @@ resource "aws_db_instance" "private" {
   storage_encrypted   = true # was = false
   # publicly_accessible = true
 }
+resource "azurerm_storage_container" "public" {
+  name                  = "public"
+  container_access_type = "blob"
+}
+resource "azurerm_storage_container" "private" {
+  name                  = "private"
+  container_access_type = "private"
+}

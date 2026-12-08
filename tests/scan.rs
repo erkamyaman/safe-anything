@@ -65,6 +65,35 @@ fn secrets_without_gitignore() {
 }
 
 #[test]
+fn azure_storage_container_access_type() {
+    let dir = common::TempDir::new("azure-container-access");
+    let root = dir.path();
+    std::fs::write(
+        root.join("main.tf"),
+        "resource \"azurerm_storage_container\" \"uploads\" {\n  name = \"uploads\"\n  container_access_type = \"blob\"\n}\n\
+         resource \"azurerm_storage_container\" \"backups\" {\n  name = \"backups\"\n  container_access_type = \"container\"\n}\n\
+         resource \"azurerm_storage_container\" \"logs\" {\n  name = \"logs\"\n  container_access_type = \"private\"\n}\n",
+    )
+    .unwrap();
+    let report = safe_anything::scan(root, &safe_anything::Options::offline()).unwrap();
+    let mut found: Vec<usize> = report
+        .findings
+        .iter()
+        .filter(|f| f.rule == "config.tf-public-bucket")
+        .map(|f| f.line)
+        .collect();
+    found.sort();
+    let missing: Vec<usize> = [3, 7]
+        .into_iter()
+        .filter(|l| !found.contains(l))
+        .collect();
+    assert!(
+        missing.is_empty() && found == [3, 7],
+        "missing (not found): {missing:?}; found lines: {found:?}"
+    );
+}
+
+#[test]
 fn env_example_without_gitignore() {
     let dir = common::TempDir::new("example-no-gitignore");
     let root = dir.path();
