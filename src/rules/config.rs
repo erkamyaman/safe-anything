@@ -188,7 +188,7 @@ fn server_conf(f: &FileInfo) -> bool {
 }
 
 macro_rules! rule {
-    ($id:literal, $sev:ident, $files:ident, $pat:expr, $unless:expr, $msg:literal, $fix:literal) => {
+    ($id:literal, $sev:ident, $files:ident, $pat:literal, $unless:expr, $msg:literal, $fix:literal) => {
         Rule {
             id: $id,
             family: Family::Config,
@@ -199,13 +199,6 @@ macro_rules! rule {
             message: $msg,
             fix: $fix,
         }
-    };
-}
-
-/// The `github` fields an outsider writes.
-macro_rules! gha_outside {
-    () => {
-        r"github\.(?:event\.(?:issue|pull_request|comment|review|review_comment|discussion|head_commit|commits|pages)[\w.\[\]*]*\.(?:title|body|message|name|label|ref|email|default_branch)|event\.workflow_run\.(?:head_branch|display_title|head_commit\.(?:message|(?:author|committer)\.(?:name|email)))|head_ref)"
     };
 }
 
@@ -286,11 +279,8 @@ pub static RULES: &[Rule] = &[
         "config.gha-script-injection",
         High,
         workflow_or_action,
-        // Any expression that names an outside field. `keep` reads whether its text is the result.
-        concat!(
-            r"\$\{\{(?:[^'}$]|'[^'\n]*'|''[^'\n]*'')*?\b",
-            gha_outside!()
-        ),
+        // Any expression. `keep` reads whether it is in a script and gives outside text.
+        r"\$\{\{",
         None,
         "Text an outsider controls (a PR title, issue body, branch name) is pasted into the workflow, so it can run commands.",
         "Pass it through an env: variable and use \"$VAR\" in the script."
@@ -412,8 +402,13 @@ static PUBLIC_ACCESS_OFF: LazyLock<Regex> =
     LazyLock::new(|| rule_regex("config.tf-public-access-block"));
 static OPEN_CIDR: LazyLock<Regex> = LazyLock::new(|| rule_regex("config.tf-open-ingress"));
 static PUBLIC_ACL: LazyLock<Regex> = LazyLock::new(|| rule_regex("config.tf-public-bucket"));
-static GHA_OUTSIDE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(concat!("^(?:", gha_outside!(), ")$")).unwrap());
+// The `github` fields an outsider writes.
+static GHA_OUTSIDE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^(?:github\.(?:event\.(?:issue|pull_request|comment|review|review_comment|discussion|head_commit|commits|pages)[\w.\[\]*]*\.(?:title|body|message|name|label|ref|email|default_branch)|event\.workflow_run\.(?:head_branch|display_title|head_commit\.(?:message|(?:author|committer)\.(?:name|email)))|head_ref))$",
+    )
+    .unwrap()
+});
 // Re-used in `keep` after stripping a trailing `#` comment from a matched line.
 static REMOTE_SCRIPT: LazyLock<Regex> = LazyLock::new(|| rule_regex("config.remote-script"));
 static PRIVILEGED: LazyLock<Regex> = LazyLock::new(|| rule_regex("config.privileged-container"));
