@@ -279,3 +279,4 @@ web/app.js:82 code.cors-wildcard
 api/views.py:76 code.cors-wildcard
 api/views.py:78 code.cors-wildcard
 api/views.py:80 code.cors-wildcard
+web/app.js:84 code.cors-wildcard

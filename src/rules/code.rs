@@ -958,7 +958,7 @@ pub static RULES: &[Rule] = &[
         js,
         // Express `cors({ origin: "*" })`, Socket.IO `cors: { origin: "*" }` or an options object
         // named `corsOptions`. `[^}]*?` stays inside the object, across lines.
-        r#"\bcors\w*\s*[:=(]\s*\{[^}]*?\borigin\s*:\s*['"]\*['"]"#,
+        r#"\bcors\w*\s*[:=(]\s*\{[^}]*?['"]?\borigin['"]?\s*:\s*['"]\*['"]"#,
         None,
         "CORS allows every origin. Fine for public data; risky for anything behind a login.",
         "List the origins that may call the API instead of *."

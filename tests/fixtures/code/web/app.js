@@ -81,3 +81,5 @@ const sandboxed = vm.runInNewContext(req.body.expr, {});
 const ctx = vm.createContext({});
 app.use(cors({ origin: "*", methods: ["GET", "POST"] }));
 app.use(cors({ origin: "https://app.example.com", methods: ["*"] }));
+app.use(cors({ "origin": "*" }));
+app.use(cors({ 'origin': "https://app.example.com" }));
