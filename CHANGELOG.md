@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Code: `code.template-injection` now catches more than `render_template_string(request...)`.
+  Python: a template string joined, f-interpolated, %-formatted or `.format()`ed with `request.`
+  input, and Jinja's `.from_string(request...)`. JavaScript: `ejs`, `pug`, `Handlebars.compile`,
+  `_.template`, `lodash.template`, `nunjucks.renderString` and `Mustache.render` with `req.query`,
+  `req.params` or `req.body` as the template. Ruby: `ERB.new(params[...])` and `render inline:`
+  with `params`. A fixed template with the input passed as a variable stays quiet (#371).
 - MCP: `safe-anything mcp --offline` starts the server offline. Every `scan` then skips the
   dependency check whatever the call passes, `tools/list` leaves `offline` out of the `scan`
   schema and says so in its description, and each report still shows the dependency check as

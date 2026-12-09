@@ -1,0 +1,12 @@
+from flask import request, render_template_string
+return render_template_string(request.args["tpl"])
+return render_template_string("<h1>Hello " + request.args["name"] + "</h1>")
+return render_template_string(f"<h1>Hello {request.args['name']}</h1>")
+return env.from_string(request.args["tpl"]).render()
+return render_template_string("<h1>Hello {{ name }}</h1>", name=request.args["name"])
+return render_template_string("<h1>Hello %s</h1>" % request.args["name"])
+return render_template_string("<h1>Hello {}</h1>".format(request.args["name"]))
+return render_template_string("<h1>Hello " + escape(name) + "</h1>")
+return render_template_string(f"<h1>Hello {name}</h1>")
+return Template("Hello " + request.form["n"]).render()
+return env.from_string("<h1>Hello {{ name }}</h1>").render(name=request.args["name"])

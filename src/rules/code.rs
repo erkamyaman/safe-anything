@@ -1008,7 +1008,34 @@ pub static RULES: &[Rule] = &[
         "code.template-injection",
         High,
         py,
-        r"\brender_template_string\s*\(\s*request\.|\bTemplate\s*\(\s*request\.",
+        // The template text itself must hold request input: as the whole first argument, or as a
+        // string that is f-interpolated, joined with `+`, %-formatted or `.format()`ed with it.
+        // A fixed template with the input passed as a variable has a plain string first, then a
+        // comma, so it stays quiet.
+        r#"\b(?:render_template_string|Template|from_string)\s*\(\s*(?:request\.|f(?:"[^"\n]*\{\s*request\.|'[^'\n]*\{\s*request\.)|(?:"[^"\n]*"|'[^'\n]*')\s*(?:\+\s*(?:[^,)\n]*?\+\s*)?request\.|%\s*\(?\s*request\.|\.\s*format\s*\([^)\n]*\brequest\.))"#,
+        None,
+        "A template is built from request input, so users can run code in the template engine (SSTI).",
+        "Render fixed template files and pass user input only as variables."
+    ),
+    rule!(
+        "code.template-injection",
+        High,
+        js,
+        // `ejs`, `pug`, Handlebars, lodash, Nunjucks and Mustache compile the first argument as a
+        // template. Request input has to be that argument, or inside a template literal or a
+        // string joined with `+`; the same input passed as data in a second argument stays quiet.
+        r#"\b(?:ejs\s*\.\s*(?:render|compile)|pug\s*\.\s*(?:render|compile)|(?i:handlebars)\s*\.\s*compile|(?:_|lodash)\s*\.\s*template|nunjucks\s*\.\s*renderString|Mustache\s*\.\s*render)\s*\(\s*(?:(?:req|request)\s*\.\s*(?:query|params|body)\b|`(?:[^`\\]|\\.)*?\$\{\s*(?:req|request)\s*\.\s*(?:query|params|body)\b|(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")\s*\+\s*(?:[^;\n]*?\+\s*)?(?:req|request)\s*\.\s*(?:query|params|body)\b)"#,
+        None,
+        "A template is built from request input, so users can run code in the template engine (SSTI).",
+        "Render fixed template files and pass user input only as variables."
+    ),
+    rule!(
+        "code.template-injection",
+        High,
+        rb,
+        // `ERB.new(params[...])` and `render inline: params[...]`, or a double-quoted string with
+        // a `#{params...}` hole. `render inline: "...<%= name %>", locals: {...}` stays quiet.
+        r#"\bERB\s*\.\s*new\s*\(\s*(?:params\b|"[^"\n]*#\{\s*params\b)|\brender\s*\(?\s*inline\s*:\s*(?:params\b|"[^"\n]*#\{\s*params\b)"#,
         None,
         "A template is built from request input, so users can run code in the template engine (SSTI).",
         "Render fixed template files and pass user input only as variables."
