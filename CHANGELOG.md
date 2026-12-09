@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Code: `code.tls-verify-off` now also flags PHP's `CURLOPT_SSL_VERIFYHOST` set to `0` or `false`,
+  and `'verify_peer'`, `'verify_peer_name'` and Guzzle's `'verify' => false` in stream contexts and
+  clients. `CURLOPT_SSL_VERIFYHOST, 2` and a CA path passed as `verify` stay quiet.
+
 - MCP: `safe-anything mcp --offline` starts the server offline. Every `scan` then skips the
   dependency check whatever the call passes, `tools/list` leaves `offline` out of the `scan`
   schema and says so in its description, and each report still shows the dependency check as

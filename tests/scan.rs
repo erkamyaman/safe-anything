@@ -307,6 +307,38 @@ fn gitignore_must_really_match_env() {
 #[test]
 fn code() {
     check("code");
+    // PHP TLS switches that the fixture also covers. Checked inline so this test
+    // fails on a rule that misses them, whatever the fixture files contain.
+    let dir = common::TempDir::new("php-tls");
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("api")).unwrap();
+    // Lines 2 to 19 are filler so the switches start on line 20. Lines 22, 25 and 26 must stay quiet.
+    let mut php = String::from("<?php\n");
+    php.push_str(&"// filler\n".repeat(18));
+    php.push_str("curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);\n");
+    php.push_str("$ctx = stream_context_create(['ssl' => ['verify_peer' => false]]);\n");
+    php.push_str("curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);\n");
+    php.push_str("$ctx = stream_context_create(['ssl' => ['verify_peer_name' => false]]);\n");
+    php.push_str("$client = new GuzzleHttp\\Client(['verify' => false]);\n");
+    php.push_str("$ctx = stream_context_create(['ssl' => ['verify_peer' => true]]);\n");
+    php.push_str("$client = new GuzzleHttp\\Client(['verify' => '/etc/ssl/private-ca.pem']);\n");
+    std::fs::write(root.join("api/index.php"), php).unwrap();
+    let report = safe_anything::scan(root, &safe_anything::Options::offline()).unwrap();
+    let found: BTreeSet<String> = report
+        .findings
+        .iter()
+        .filter(|f| f.rule == "code.tls-verify-off")
+        .map(|f| format!("{}:{} {}", f.path, f.line, f.rule))
+        .collect();
+    let expected: BTreeSet<String> = [
+        "api/index.php:20 code.tls-verify-off".to_string(),
+        "api/index.php:21 code.tls-verify-off".to_string(),
+        "api/index.php:23 code.tls-verify-off".to_string(),
+        "api/index.php:24 code.tls-verify-off".to_string(),
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(found, expected, "PHP TLS verification switched off");
 }
 
 #[test]
