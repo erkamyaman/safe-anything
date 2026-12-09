@@ -391,6 +391,17 @@ pub static RULES: &[Rule] = &[
         "Code is evaluated from a string at run time; if any part comes from input, an attacker can run code.",
         "Remove eval. Parse data with JSON.parse / json.loads, or map allowed inputs to functions."
     ),
+    // Node's `vm` module runs a string as JavaScript the way `eval` does, and the Node docs say it
+    // is not a security mechanism. `vm.createContext` and `vm.isContext` run no code and stay quiet.
+    rule!(
+        "code.eval",
+        High,
+        js,
+        r"\bvm\.(?:runInNewContext|runInThisContext|runInContext|compileFunction)\s*\(|\bnew\s+vm\.Script\s*\(",
+        None,
+        "Code is evaluated from a string at run time; if any part comes from input, an attacker can run code.",
+        "Do not run input with the vm module. Parse data with JSON.parse, or map allowed inputs to functions."
+    ),
     // Python's `exec` runs a whole block of code from a string, the way `eval` runs one
     // expression. Only Python: in JavaScript and Ruby a bare `exec(` is a process call, which
     // `code.command-injection` already covers.

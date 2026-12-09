@@ -77,3 +77,5 @@ print("a\"b"); unserialize(req.body.data);
 print('a\'b'); unserialize(req.body.data);
 const tpl = `a\`b`; unserialize(req.body.data);
 const esc = "a\"unserialize(";
+const sandboxed = vm.runInNewContext(req.body.expr, {});
+const ctx = vm.createContext({});

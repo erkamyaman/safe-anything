@@ -24,6 +24,11 @@
   after it was overwritten or a switch on a constant, which a pattern rule does not work out.
   Thanks to @getActiveUniform for the report and the test kit (#317).
 
+- Code: `code.eval` now also flags Node's `vm` module in JavaScript and TypeScript:
+  `vm.runInNewContext(`, `vm.runInThisContext(`, `vm.runInContext(`, `vm.compileFunction(` and
+  `new vm.Script(` run a string as code the way `eval` does. `vm.createContext` and `vm.isContext`
+  stay quiet (#364).
+
 - Code: `code.command-injection` for JVM languages now also flags `ProcessBuilder` and `.command(...)`
   shell invocations (`"sh"`/`"bash"`/`"cmd.exe"` with `"-c"`/`"/c"`, direct, list-wrapped, or built
   with `.add(...)`), multi-argument or variable-concatenated `Runtime.getRuntime().exec(...)`, and
