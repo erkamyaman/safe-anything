@@ -73,3 +73,17 @@ resource "aws_vpc_security_group_egress_rule" "all_out" {
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "-1"
 }
+resource /* standalone, with a note */ "aws_vpc_security_group_ingress_rule" "commented" {
+  security_group_id = aws_security_group.web.id
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = 22
+  to_port           = 22
+  ip_protocol       = "tcp"
+}
+resource "aws_vpc_security_group_ingress_rule" "conditional" {
+  security_group_id = aws_security_group.web.id
+  cidr_ipv4         = "0.0.0.0/0" == var.cidr ? "10.0.0.0/8" : var.cidr
+  from_port         = 22
+  to_port           = 22
+  ip_protocol       = "tcp"
+}
