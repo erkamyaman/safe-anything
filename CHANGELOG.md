@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Config: new rule `config.docker-socket-mount` (high, CWE-250) reports a Compose volume whose host
+  side is the Docker, containerd or Podman socket (`/var/run/docker.sock`, `/run/docker.sock`,
+  `/run/containerd/containerd.sock`, `/run/podman/podman.sock`; short and long form, `:ro` included)
+  and a Kubernetes `hostPath` whose `path` is one of them. Other bind mounts, the container-side
+  `mountPath` and commented-out lines stay quiet (#373).
 - MCP: `safe-anything mcp --offline` starts the server offline. Every `scan` then skips the
   dependency check whatever the call passes, `tools/list` leaves `offline` out of the `scan`
   schema and says so in its description, and each report still shows the dependency check as

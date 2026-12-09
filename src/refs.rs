@@ -226,6 +226,11 @@ pub fn of(id: &str) -> Refs {
             "A05:2021 Security Misconfiguration",
             "Docker_Security_Cheat_Sheet"
         ),
+        "config.docker-socket-mount" => r!(
+            "CWE-250",
+            "A05:2021 Security Misconfiguration",
+            "Docker_Security_Cheat_Sheet"
+        ),
         "config.docker-root-user" | "config.privileged-container" | "config.k8s-host-access" => {
             r!(
                 "CWE-250",
