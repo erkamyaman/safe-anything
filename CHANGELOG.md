@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Code: `code.jwt-none` now reports `"none"` anywhere in the `algorithms` list, like
+  `["HS256", "none"]`, not only when it comes first (#365).
 - MCP: `safe-anything mcp --offline` starts the server offline. Every `scan` then skips the
   dependency check whatever the call passes, `tools/list` leaves `offline` out of the `scan`
   schema and says so in its description, and each report still shows the dependency check as

@@ -931,7 +931,8 @@ pub static RULES: &[Rule] = &[
         "code.jwt-none",
         High,
         js_py,
-        r#"algorithms\s*[:=]\s*\[\s*['"]none['"]|['"]verify_signature['"]\s*:\s*False|jwt\.decode\([^)]*verify\s*=\s*False"#,
+        // `none` can sit anywhere in the allow list; `[^\]]*` stays inside the list's own brackets.
+        r#"algorithms\s*[:=]\s*\[[^\]]*['"]none['"]|['"]verify_signature['"]\s*:\s*False|jwt\.decode\([^)]*verify\s*=\s*False"#,
         None,
         "JWT signatures are not checked, so anyone can forge a token.",
         "Verify tokens with a fixed list of real algorithms (e.g. RS256 or HS256) and the right key."

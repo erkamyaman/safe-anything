@@ -73,3 +73,5 @@ def handler(): exec(request.form["code"])
 def handler(cmd=exec(code)): pass
 print('a\'b'); exec(code)
 s = "a\"exec("
+jwt.decode(token, key, algorithms=["HS256", "none"])
+jwt.decode(token, key, algorithms=["HS256", "RS256"])
