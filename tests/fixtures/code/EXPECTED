@@ -275,3 +275,8 @@ web/app.js:76 code.unsafe-deserialization
 web/app.js:77 code.unsafe-deserialization
 web/app.js:78 code.unsafe-deserialization
 api/index.php:18 code.cors-wildcard
+web/app.js:82 code.xss-reflected
+web/app.js:83 code.xss-reflected
+web/app.js:84 code.xss-reflected
+web/app.js:85 code.xss-reflected
+web/app.js:88 code.xss-reflected

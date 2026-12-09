@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Code: `code.xss-reflected` now covers Express: `res.send`, `res.write` and `res.end` (also on
+  `response`, and after a call like `.status(200)`) with a template literal that has a
+  `${req.query...}`, `${req.params...}` or `${req.body...}` hole, or a string joined to one with `+`.
+  A value wrapped in an escape call, like `${escapeHtml(req.query.q)}`, and `res.json(...)` stay
+  quiet (#372).
 - MCP: `safe-anything mcp --offline` starts the server offline. Every `scan` then skips the
   dependency check whatever the call passes, `tools/list` leaves `offline` out of the `scan`
   schema and says so in its description, and each report still shows the dependency check as
