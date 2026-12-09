@@ -77,10 +77,10 @@ fn severity_filter_keeps_exactly_the_findings_at_or_above_it() {
     let all = findings(&[&fixture("config"), "--offline", "--json"]);
     assert_eq!(
         LEVELS.map(|l| count_at(&all, l)),
-        [4, 57, 51, 0],
+        [4, 57, 71, 0],
         "findings per level in the config fixture"
     );
-    assert_eq!(all.len(), 112);
+    assert_eq!(all.len(), 132);
     let code = findings(&[&fixture("code"), "--offline", "--json"]);
     assert!(
         count_at(&code, "critical") > 0,
@@ -107,7 +107,7 @@ fn severity_filter_keeps_exactly_the_findings_at_or_above_it() {
         "--severity",
         "high",
     ]);
-    assert_eq!(high.len(), 51);
+    assert_eq!(high.len(), 71);
     assert!(high.iter().all(|f| f["severity"] == "high"));
     let medium = findings(&[
         &fixture("config"),
@@ -122,7 +122,7 @@ fn severity_filter_keeps_exactly_the_findings_at_or_above_it() {
             count_at(&medium, "high"),
             medium.len()
         ),
-        (57, 51, 108)
+        (57, 71, 128)
     );
     let critical = findings(&[
         &fixture("config"),
@@ -262,6 +262,27 @@ fn every_rule_has_a_cwe_and_a_reference() {
         );
         assert!(r["fix"].as_str().is_some_and(|f| !f.is_empty()), "{r}");
     }
+}
+
+#[test]
+fn list_rules_rejects_report_output_flags() {
+    let tmp = common::TempDir::new("list-rules-conflict");
+    let file = tmp.path().join("rules.sarif");
+    let file_arg = file.to_str().unwrap();
+    for args in [
+        vec!["--list-rules", "--sarif"],
+        vec!["--list-rules", "--sarif-file", file_arg],
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_safe-anything"))
+            .args(&args)
+            .env("NO_COLOR", "1")
+            .output()
+            .unwrap();
+        let error = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert_eq!(out.status.code(), Some(2), "{args:?}: exit code: {error}");
+        assert!(error.contains("cannot be used with"), "{args:?}: {error}");
+    }
+    assert!(!file.exists(), "--list-rules wrote {}", file.display());
 }
 
 #[test]
