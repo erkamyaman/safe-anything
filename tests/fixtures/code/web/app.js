@@ -79,3 +79,5 @@ const tpl = `a\`b`; unserialize(req.body.data);
 const esc = "a\"unserialize(";
 const sandboxed = vm.runInNewContext(req.body.expr, {});
 const ctx = vm.createContext({});
+app.use(cors({ origin: "*", methods: ["GET", "POST"] }));
+app.use(cors({ origin: "https://app.example.com", methods: ["*"] }));

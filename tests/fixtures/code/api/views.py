@@ -73,3 +73,9 @@ def handler(): exec(request.form["code"])
 def handler(cmd=exec(code)): pass
 print('a\'b'); exec(code)
 s = "a\"exec("
+app.add_middleware(CORSMiddleware, allow_origins=["https://a.test", "*"], allow_methods=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=["https://app.example.com"], allow_methods=["*"], allow_headers=["*"])
+CORS(app, resources={r"/api/*": {"origins": "*"}})
+CORS(app, origins="https://app.example.com")
+CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOW_ALL_ORIGINS = False
