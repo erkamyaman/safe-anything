@@ -47,3 +47,29 @@ resource "azurerm_storage_container" "private" {
   name                  = "private"
   container_access_type = "private"
 }
+resource "aws_vpc_security_group_ingress_rule" "ssh" {
+  security_group_id = aws_security_group.web.id
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = 22
+  to_port           = 22
+  ip_protocol       = "tcp"
+}
+resource "aws_vpc_security_group_ingress_rule" "ssh_v6" {
+  security_group_id = aws_security_group.web.id
+  cidr_ipv6         = "::/0"
+  from_port         = 22
+  to_port           = 22
+  ip_protocol       = "tcp"
+}
+resource "aws_vpc_security_group_ingress_rule" "office" {
+  security_group_id = aws_security_group.web.id
+  cidr_ipv4         = "203.0.113.0/24"
+  from_port         = 22
+  to_port           = 22
+  ip_protocol       = "tcp"
+}
+resource "aws_vpc_security_group_egress_rule" "all_out" {
+  security_group_id = aws_security_group.web.id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "-1"
+}

@@ -48,6 +48,8 @@ install.ps1:6 config.remote-script
 Dockerfile:8 config.docker-root-user
 docker-compose.yml:3 config.privileged-container
 infra/main.tf:3 config.tf-open-ingress
+infra/main.tf:52 config.tf-open-ingress
+infra/main.tf:59 config.tf-open-ingress
 infra/main.tf:6 config.tf-public-bucket
 infra/main.tf:44 config.tf-public-bucket
 infra/main.tf:34 config.tf-public-database

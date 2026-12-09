@@ -469,7 +469,7 @@ pub static RULES: &[Rule] = &[
         "config.tf-open-ingress",
         Medium,
         terraform,
-        r"\b(?:ipv6_)?cidr_blocks\s*=\s*\[",
+        r#"\b(?:(?:ipv6_)?cidr_blocks\s*=\s*\[|cidr_ipv[46]\s*=\s*")"#,
         None,
         "A network rule is open to the whole internet.",
         "Limit the CIDR to known addresses, especially for SSH, RDP and databases. Ignore for public web ports or egress."
@@ -1247,6 +1247,19 @@ fn hcl_list_has(src: &str, open: usize, cidr: &str) -> bool {
     false
 }
 
+/// Whether the string that opens at `src[open]` is exactly `want`. The string is read as
+/// HCL reads it, so a template or a longer address does not count.
+fn hcl_string_is(src: &str, open: usize, want: &str) -> bool {
+    let b = src.as_bytes();
+    let end = hcl_string_end(b, open);
+    b.get(end) == Some(&b'"') && &src[open + 1..end] == want
+}
+
+fn is_vpc_ingress_rule(header: &str) -> bool {
+    let mut words = header.split_whitespace().map(|w| w.trim_matches('"'));
+    words.next() == Some("resource") && words.next() == Some("aws_vpc_security_group_ingress_rule")
+}
+
 fn is_public_access_block(header: &str) -> bool {
     let mut words = header.split_whitespace().map(|w| w.trim_matches('"'));
     words.next() == Some("resource")
@@ -1316,14 +1329,30 @@ pub fn keep(file: &FileInfo, text: &Text, f: &Finding, hcl: &mut HclWalk) -> boo
             let line = text.line(f.line);
             let start = text.line_start(f.line);
             OPEN_CIDR.find_iter(line).any(|m| {
-                let cidr = if m.as_str().starts_with("ipv6_") {
-                    "::/0"
+                let at = start + m.start();
+                if m.as_str().starts_with("cidr_ipv") {
+                    // The standalone `aws_vpc_security_group_ingress_rule` takes one
+                    // address as a plain string, where the older forms take a list.
+                    // Its egress twin takes the same attributes, so the resource
+                    // itself has to say ingress.
+                    let cidr = if m.as_str().starts_with("cidr_ipv6") {
+                        "::/0"
+                    } else {
+                        "0.0.0.0/0"
+                    };
+                    hcl.in_code(text.src, at)
+                        && hcl_string_is(text.src, start + m.end() - 1, cidr)
+                        && hcl.block_at(text.src, at).is_some_and(is_vpc_ingress_rule)
                 } else {
-                    "0.0.0.0/0"
-                };
-                hcl.in_code(text.src, start + m.start())
-                    && !hcl.in_egress(text.src)
-                    && hcl_list_has(text.src, start + m.end() - 1, cidr)
+                    let cidr = if m.as_str().starts_with("ipv6_") {
+                        "::/0"
+                    } else {
+                        "0.0.0.0/0"
+                    };
+                    hcl.in_code(text.src, at)
+                        && !hcl.in_egress(text.src)
+                        && hcl_list_has(text.src, start + m.end() - 1, cidr)
+                }
             })
         }
         "config.tf-public-bucket" => {
@@ -1759,6 +1788,21 @@ mod tests {
         ] {
             let open = src.find('[').unwrap();
             assert_eq!(hcl_list_has(src, open, "0.0.0.0/0"), want, "{src}");
+        }
+    }
+
+    #[test]
+    fn hcl_string_reads_one_plain_address() {
+        for (src, want) in [
+            (r#"x = "0.0.0.0/0""#, true),
+            (r#"x = "0.0.0.0/0" # open"#, true),
+            (r#"x = "0.0.0.0/0x""#, false),
+            (r#"x = "10.0.0.0/8""#, false),
+            (r#"x = "${var.a}/0""#, false),
+            ("x = \"0.0.0.0/0", false),
+        ] {
+            let open = src.find('"').unwrap();
+            assert_eq!(hcl_string_is(src, open, "0.0.0.0/0"), want, "{src}");
         }
     }
 

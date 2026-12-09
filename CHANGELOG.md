@@ -6,6 +6,11 @@
   dependency check whatever the call passes, `tools/list` leaves `offline` out of the `scan`
   schema and says so in its description, and each report still shows the dependency check as
   `skipped`. Thanks to @balerdis for the report (#307).
+- Config: `config.tf-open-ingress` now also reads the standalone
+  `aws_vpc_security_group_ingress_rule` resource, whose `cidr_ipv4` and `cidr_ipv6` take
+  one address as a plain string instead of a list: `0.0.0.0/0` and `::/0` are reported.
+  A narrower address stays quiet, and so does `aws_vpc_security_group_egress_rule`,
+  which is outbound only (#370).
 - Code: Java now reports `code.xss-reflected` (a print, write or format on `response.getWriter()`,
   or on a `PrintWriter` taken from it) and `code.path-traversal` (`new File`, `FileInputStream`,
   `FileOutputStream`, `FileReader`, `FileWriter`, `RandomAccessFile`, `Paths.get`, `Path.of`)
