@@ -7,3 +7,5 @@ app.post("/f", (req, res) => res.send(ejs.render(`<h1>${req.query.name}</h1>`)))
 app.post("/g", (req, res) => res.send(lodash.template("<h1>" + req.query.name + "</h1>")({})));
 app.post("/h", (req, res) => res.send(ejs.render(readFileSync("page.ejs", "utf8"), { q: req.query.q })));
 app.post("/i", (req, res) => res.send(ejs.compile("<h1>" + escape(req.query.name) + "</h1>")({})));
+app.post("/j", (req, res) => res.send(ejs.render("<h1>" + "<%= name %></h1>", { name: "Hi " + req.query.name })));
+app.post("/k", (req, res) => res.send(ejs.render("<h1>" + "x" + req.query.name + "</h1>")));

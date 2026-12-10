@@ -291,3 +291,5 @@ web/ssti.js:7 code.template-injection
 api/ssti_controller.rb:3 code.template-injection
 api/ssti_controller.rb:7 code.template-injection
 api/ssti_controller.rb:11 code.template-injection
+api/ssti.py:13 code.template-injection
+web/ssti.js:11 code.template-injection

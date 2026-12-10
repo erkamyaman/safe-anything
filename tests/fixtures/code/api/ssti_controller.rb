@@ -19,3 +19,5 @@ class PagesController < ApplicationController
     ERB.new(File.read("page.erb")).result_with_hash(name: params[:name])
   end
 end
+render inline: "<h1>\#{params[:name]}</h1>"
+ERB.new("<h1>\#{params[:name]}</h1>")
