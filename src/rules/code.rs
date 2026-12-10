@@ -958,7 +958,7 @@ pub static RULES: &[Rule] = &[
         js,
         // Express `cors({ origin: "*" })`, Socket.IO `cors: { origin: "*" }` or an options object
         // named `corsOptions`. `[^}]*?` stays inside the object, across lines.
-        r#"\bcors\w*\s*[:=(]\s*\{[^}]*?['"]?\borigin['"]?\s*:\s*['"]\*['"]"#,
+        r#"\bcors\w*['"]?\s*[:=(]\s*\{[^}]*?['"]?\borigin['"]?\s*:\s*['"]\*['"]"#,
         None,
         "CORS allows every origin. Fine for public data; risky for anything behind a login.",
         "List the origins that may call the API instead of *."
@@ -970,7 +970,7 @@ pub static RULES: &[Rule] = &[
         // FastAPI / Starlette `allow_origins=["*"]` (the `*` may sit anywhere in the list),
         // Flask-CORS `CORS(app, origins="*")` or `resources={r"/api/*": {"origins": "*"}}`, and
         // django-cors-headers' `CORS_ALLOW_ALL_ORIGINS = True` with its older name.
-        r#"\ballow_origins\s*=\s*\[[^\]]*['"]\*['"]|\bCORS\s*\([^)]*?\borigins['"]?\s*[:=]\s*(?:['"]\*['"]|\[[^\]]*['"]\*['"])|\bCORS_(?:ALLOW_ALL_ORIGINS|ORIGIN_ALLOW_ALL)\s*=\s*True\b"#,
+        r#"\ballow_origins\s*=\s*\[[^\]]*['"]\*['"]|\bCORS\s*\((?:[^()'"]|'[^'\n]*'|"[^"\n]*"|\([^()\n]*\))*?['"]?\borigins['"]?\s*[:=]\s*(?:['"]\*['"]|\[[^\]]*['"]\*['"])|\bCORS_(?:ALLOW_ALL_ORIGINS|ORIGIN_ALLOW_ALL)\s*=\s*True\b"#,
         None,
         "CORS allows every origin. Fine for public data; risky for anything behind a login.",
         "List the origins that may call the API instead of *."

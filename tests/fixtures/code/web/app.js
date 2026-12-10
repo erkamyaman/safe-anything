@@ -83,3 +83,5 @@ app.use(cors({ origin: "*", methods: ["GET", "POST"] }));
 app.use(cors({ origin: "https://app.example.com", methods: ["*"] }));
 app.use(cors({ "origin": "*" }));
 app.use(cors({ 'origin': "https://app.example.com" }));
+const io2 = new Server(srv, { "cors": { "origin": "*" } });
+const io3 = new Server(srv, { "cors": { "origin": "https://app.example.com" } });

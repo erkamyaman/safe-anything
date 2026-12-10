@@ -79,3 +79,6 @@ CORS(app, resources={r"/api/*": {"origins": "*"}})
 CORS(app, origins="https://app.example.com")
 CORS_ALLOW_ALL_ORIGINS = True
 CORS_ALLOW_ALL_ORIGINS = False
+CORS(app, resources={r"/api/(.*)": {"origins": "*"}})
+CORS(create_app(), origins="*")
+CORS(create_app(), origins="https://app.example.com")
