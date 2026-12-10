@@ -312,7 +312,7 @@ fn code() {
     let dir = common::TempDir::new("php-tls");
     let root = dir.path();
     std::fs::create_dir_all(root.join("api")).unwrap();
-    // Lines 2 to 19 are filler so the switches start on line 20. Lines 22, 25 and 26 must stay quiet.
+    // Lines 2 to 19 are filler so the switches start on line 20. Lines 22, 25, 26 and 27 must stay quiet.
     let mut php = String::from("<?php\n");
     php.push_str(&"// filler\n".repeat(18));
     php.push_str("curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);\n");
@@ -322,6 +322,7 @@ fn code() {
     php.push_str("$client = new GuzzleHttp\\Client(['verify' => false]);\n");
     php.push_str("$ctx = stream_context_create(['ssl' => ['verify_peer' => true]]);\n");
     php.push_str("$client = new GuzzleHttp\\Client(['verify' => '/etc/ssl/private-ca.pem']);\n");
+    php.push_str("$form = ['verify' => false];\n");
     std::fs::write(root.join("api/index.php"), php).unwrap();
     let report = safe_anything::scan(root, &safe_anything::Options::offline()).unwrap();
     let found: BTreeSet<String> = report
