@@ -88,3 +88,5 @@ app.get("/f", (req, res) => res.json({ q: req.query.q }));
 app.get("/g", (req, res) => res.status(200).send(`Results for ${req.query.q}`));
 app.get("/h", (req, res) => res.send("<h1>Hello " + escape(req.query.name) + "</h1>"));
 app.get("/i", (req, res) => res.send(`<h1>${title}</h1>`));
+app.get("/j", (req, res) => res.send("<p>" + escapeHtml(req.query.q)), log("x" + req.query.q));
+app.get("/k", (req, res) => res.send("<p>" + escapeHtml(a) + req.query.q + "</p>"));

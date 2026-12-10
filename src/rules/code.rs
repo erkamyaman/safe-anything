@@ -372,7 +372,7 @@ pub static RULES: &[Rule] = &[
         // `.status(200)`) with a template literal that has a `${req.query|params|body...}` hole,
         // or a string joined to one with `+`. The request value has to open the hole or follow
         // the `+`, so `${escapeHtml(req.query.q)}` and `+ escape(req.query.q) +` stay quiet.
-        r#"\b(?:res|response)\s*\.\s*(?:\w+\s*\([^()\n]*\)\s*\.\s*)*(?:send|write|end)\s*\(\s*(?:`(?:[^`\\]|\\.)*?\$\{\s*(?:req|request)\s*\.\s*(?:query|params|body)\b|(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")\s*\+\s*(?:[^;\n]*?\+\s*)?(?:req|request)\s*\.\s*(?:query|params|body)\b)"#,
+        r#"\b(?:res|response)\s*\.\s*(?:\w+\s*\([^()\n]*\)\s*\.\s*)*(?:send|write|end)\s*\(\s*(?:`(?:[^`\\]|\\.)*?\$\{\s*(?:req|request)\s*\.\s*(?:query|params|body)\b|(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")\s*\+\s*(?:(?:[^;\n,'"()]|'[^'\n]*'|"[^"\n]*"|\([^()\n]*\))*?\+\s*)?(?:req|request)\s*\.\s*(?:query|params|body)\b)"#,
         None,
         "Request input is sent in the page without escaping (reflected XSS).",
         "Render the page with a template engine that escapes output, or escape the value before sending it."
