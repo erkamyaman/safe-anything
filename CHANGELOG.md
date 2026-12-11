@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- MCP: `scan` rejects explicit `null` for boolean arguments instead of treating it as
+  `false`, which could enable the dependency lookup when `offline` was set to `null`.
 - Agent: `agent.sensitive-file-access` now also matches `$HOME/` and `${HOME}/` forms of the
   home-directory credential paths (`~/.ssh`, `~/.config/gh/hosts.yml`, `~/.npmrc`, `~/.pypirc` and
   `~/.docker/config.json`), and keeps forbidding instructions naming `$HOME` / `${HOME}` quiet.
