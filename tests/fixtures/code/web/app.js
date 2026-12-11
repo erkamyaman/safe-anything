@@ -79,3 +79,7 @@ const tpl = `a\`b`; unserialize(req.body.data);
 const esc = "a\"unserialize(";
 const sandboxed = vm.runInNewContext(req.body.expr, {});
 const ctx = vm.createContext({});
+jwt.verify(token, key, { algorithms: ["HS256", "none"] });
+jwt.verify(token, key, { algorithms: ['RS256', 'none'] });
+jwt.verify(token, key, { algorithms: ["HS256", "RS256"] });
+jwt.verify(token, key, { algorithms: ["HS256", "nonexistent"] });

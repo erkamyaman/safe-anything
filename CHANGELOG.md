@@ -8,10 +8,36 @@
   `_.template`, `lodash.template`, `nunjucks.renderString` and `Mustache.render` with `req.query`,
   `req.params` or `req.body` as the template. Ruby: `ERB.new(params[...])` and `render inline:`
   with `params`. A fixed template with the input passed as a variable stays quiet (#371).
+- Agent: `agent.sensitive-file-access` now also matches `$HOME/` and `${HOME}/` forms of the
+  home-directory credential paths (`~/.ssh`, `~/.config/gh/hosts.yml`, `~/.npmrc`, `~/.pypirc` and
+  `~/.docker/config.json`), and keeps forbidding instructions naming `$HOME` / `${HOME}` quiet.
+- Dependencies: a lockfile whose keys are written with escapes no longer takes quadratic
+  time. A crafted 2 MB `package-lock.json` took about 3 minutes and now takes under a second.
+  After 32 keys that can't be found as written, the rest of that lockfile's packages are
+  still checked but reported at line 1.
+- Engine: `.gitignore` and `.safe-anything-ignore` files are read only when they are regular
+  files of at most 2 MB. A symlinked one (to `/dev/zero`, say) is left out, as git leaves it
+  out, instead of being read until the scan runs out of memory. A root `.gitignore` over 2 MB
+  no longer leads to `secret.env-not-ignored`, since its rules were not read.
+- Report: control characters in paths, snippets and messages are written out as `\u{1b}` in
+  the terminal report, so a scanned file can't send escape sequences or start a line of its
+  own, such as a `::error` workflow command in a GitHub Actions log.
+- Action: a symlink at the `sarif` path is removed before the scan, and a relative `sarif`
+  path through a symlinked folder stops the step, so a pull request can't point the SARIF
+  write at a file outside the checkout.
+- Code: `code.jwt-none` now reports `"none"` anywhere in the `algorithms` list, like
+  `["HS256", "none"]`, not only when it comes first (#365).
 - MCP: `safe-anything mcp --offline` starts the server offline. Every `scan` then skips the
   dependency check whatever the call passes, `tools/list` leaves `offline` out of the `scan`
   schema and says so in its description, and each report still shows the dependency check as
   `skipped`. Thanks to @balerdis for the report (#307).
+- Config: `config.tf-open-ingress` now also reads the standalone
+  `aws_vpc_security_group_ingress_rule` resource, whose `cidr_ipv4` and `cidr_ipv6` take
+  one address as a plain string instead of a list: `0.0.0.0/0` and `::/0` are reported.
+  A narrower address stays quiet, and so does `aws_vpc_security_group_egress_rule`,
+  which is outbound only (#370). A comment inside the resource header no longer
+  hides the rule, and an open string that is only one operand of a conditional
+  expression no longer counts as an open rule.
 - Code: Java now reports `code.xss-reflected` (a print, write or format on `response.getWriter()`,
   or on a `PrintWriter` taken from it) and `code.path-traversal` (`new File`, `FileInputStream`,
   `FileOutputStream`, `FileReader`, `FileWriter`, `RandomAccessFile`, `Paths.get`, `Path.of`)

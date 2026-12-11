@@ -1324,15 +1324,21 @@ pub fn check(file: &FileInfo, src: &str, include_tests: bool) -> Vec<Finding> {
             if matches!(
                 c.rule.id,
                 "code.command-injection" | "code.xss-reflected" | "code.path-traversal"
-            ) && !code::keep_java_input_flow(
-                file,
-                src,
-                m.start(),
-                m.as_str(),
-                c.rule.id,
-                &mut java_file,
             ) {
-                continue;
+                if code::java_match_masked(file, src, at, &mut java_file) {
+                    pos = next_after_start;
+                    continue;
+                }
+                if !code::keep_java_input_flow(
+                    file,
+                    src,
+                    m.start(),
+                    m.as_str(),
+                    c.rule.id,
+                    &mut java_file,
+                ) {
+                    continue;
+                }
             }
             if text.suppressed(line, c.rule.id) {
                 continue;
