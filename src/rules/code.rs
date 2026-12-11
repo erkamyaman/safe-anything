@@ -572,14 +572,14 @@ pub static RULES: &[Rule] = &[
         py,
         concat!(
             r#"\bf"\s*"#,
-            kw!(r#"(?:[^"\\]|\\.)"#, r"(?:\s|\\[nrt])"),
-            r#"(?:[^"\\]|\\.)*\{|\bf'\s*"#,
-            kw!(r#"(?:[^'\\]|\\.)"#, r"(?:\s|\\[nrt])"),
-            r#"(?:[^'\\]|\\.)*\{|"\s*"#,
-            kw!(r#"(?:[^"\\]|\\.)"#, r"(?:\s|\\[nrt])"),
-            r#"(?:[^"\\]|\\.)*"\s*(?:%\s*[\w(]|\+\s*[A-Za-z_]|\.format\()|'\s*"#,
-            kw!(r#"(?:[^'\\]|\\.)"#, r"(?:\s|\\[nrt])"),
-            r#"(?:[^'\\]|\\.)*'\s*(?:%\s*[\w(]|\+\s*[A-Za-z_]|\.format\()|"#,
+            kw!(r#"(?:[^"\\]|\\(?:\r?\n|.))"#, r"(?:\s|\\[nrt])"),
+            r#"(?:[^"\\]|\\(?:\r?\n|.))*\{|\bf'\s*"#,
+            kw!(r#"(?:[^'\\]|\\(?:\r?\n|.))"#, r"(?:\s|\\[nrt])"),
+            r#"(?:[^'\\]|\\(?:\r?\n|.))*\{|"\s*"#,
+            kw!(r#"(?:[^"\\]|\\(?:\r?\n|.))"#, r"(?:\s|\\[nrt])"),
+            r#"(?:[^"\\]|\\(?:\r?\n|.))*"\s*(?:%\s*[\w(]|\+\s*[A-Za-z_]|\.format\()|'\s*"#,
+            kw!(r#"(?:[^'\\]|\\(?:\r?\n|.))"#, r"(?:\s|\\[nrt])"),
+            r#"(?:[^'\\]|\\(?:\r?\n|.))*'\s*(?:%\s*[\w(]|\+\s*[A-Za-z_]|\.format\()|"#,
             sql_join!(r#"""#, dq!(), r"\+", r"[A-Za-z_]"),
             r#"|"#,
             sql_join!(r"'", sq!(), r"\+", r"[A-Za-z_]")
@@ -758,7 +758,9 @@ pub static RULES: &[Rule] = &[
         High,
         cs,
         concat!(
-            r#""\s*"#,
+            r#"@"\s*"#,
+            kw!(r#"(?:[^"]|"")"#, r"\s"),
+            r#"(?:[^"]|"")*"\s*\+\s*[A-Za-z_]|"\s*"#,
             kw!(r#"(?:[^"\\]|\\.)"#, r"(?:\s|\\[nrt])"),
             r#"(?:[^"\\]|\\.)*"\s*\+\s*[A-Za-z_]|"#,
             sql_join!(r#"""#, dq!(), r"\+", r"[A-Za-z_]"),
@@ -1925,6 +1927,25 @@ impl JavaFlow {
     }
 }
 
+pub(crate) fn java_match_masked(
+    file: &FileInfo,
+    src: &str,
+    at: usize,
+    cache: &mut JavaFile,
+) -> bool {
+    if !java(file) {
+        return false;
+    }
+    let Some(code) = cache
+        .masked
+        .get_or_insert_with(|| java_masked(src))
+        .as_deref()
+    else {
+        return false;
+    };
+    code.as_bytes().get(at).is_some_and(|&b| b == b' ')
+}
+
 pub(crate) fn keep_java_input_flow(
     file: &FileInfo,
     src: &str,
@@ -2937,6 +2958,20 @@ Runtime.getRuntime().exec(cmd);"#,
                 .all(|f| f.rule != "code.path-traversal" && f.rule != "code.command-injection"),
             "unexpected findings in strings/comments: {found:#?}"
         );
+
+        let embedded = r#"class Cmd {
+    void handle(String cmd) {
+        String a = "Runtime.getRuntime().exec("; Runtime.getRuntime().exec(cmd); String b = "+x";
+    }
+}
+"#;
+        let found_embedded = check(&FileInfo::new("Cmd.java"), embedded, false);
+        assert!(
+            found_embedded
+                .iter()
+                .any(|f| f.rule == "code.command-injection"),
+            "live exec(cmd) after string-literal lookalike must still be reported: {found_embedded:#?}"
+        );
     }
 
     #[test]
@@ -2958,14 +2993,22 @@ Runtime.getRuntime().exec(cmd);"#,
                 r#"q = "SELECT * FROM \"users\" WHERE id = " + user_id"#,
             ),
             (
+                "repo_cont.py",
+                "q = \"SELECT * FROM users \\\nWHERE id = \" + user_id",
+            ),
+            (
                 "Repo.cs",
                 r#"var q = "SELECT * FROM \"users\" WHERE id = " + userId;"#,
+            ),
+            (
+                "Verbatim.cs",
+                r#"var q = @"SELECT * FROM users WHERE name = 'DOMAIN\" + userName + "'"; "#,
             ),
         ] {
             let found = check(&FileInfo::new(file), line, false);
             assert!(
                 found.iter().any(|f| f.rule == "code.sql-injection"),
-                "expected code.sql-injection for escaped quotes in {file}: {found:#?}"
+                "expected code.sql-injection for {file}: {found:#?}"
             );
         }
     }
