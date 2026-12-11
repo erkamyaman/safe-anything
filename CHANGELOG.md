@@ -8,7 +8,8 @@
   still checked but reported at line 1.
 - Engine: `.gitignore` and `.safe-anything-ignore` files are read only when they are regular
   files of at most 2 MB. A symlinked one (to `/dev/zero`, say) is left out, as git leaves it
-  out, instead of being read until the scan runs out of memory.
+  out, instead of being read until the scan runs out of memory. A root `.gitignore` over 2 MB
+  no longer leads to `secret.env-not-ignored`, since its rules were not read.
 - Report: control characters in paths, snippets and messages are written out as `\u{1b}` in
   the terminal report, so a scanned file can't send escape sequences or start a line of its
   own, such as a `::error` workflow command in a GitHub Actions log.

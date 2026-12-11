@@ -421,6 +421,16 @@ fn a_gitignore_that_is_a_symlink_is_not_read() {
 }
 
 #[test]
+fn a_gitignore_too_large_to_read_is_not_called_missing_env() {
+    let dir = Tmp::new();
+    dir.write("a.js", "eval(x)\n");
+    dir.write(".env", "TOKEN=x\n");
+    let padding = "# padding line\n".repeat(150_000);
+    dir.write(".gitignore", format!(".env\n{padding}"));
+    assert_eq!(paths(dir.path(), &[]), ["a.js"]);
+}
+
+#[test]
 fn a_global_gitignore_does_not_apply() {
     let dir = Tmp::new();
     dir.write("a.js", "eval(x)\n");

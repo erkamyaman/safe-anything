@@ -254,9 +254,7 @@ fn bun_lock(file: &FileInfo, text: &str) -> Vec<Package> {
         }
         // The workspaces section above lists the same names as `"name": "range"`, so
         // look for the key followed by its array.
-        let needle = format!("\"{key}\": [");
-        let at = seek_str(text, &mut cursor, &needle)
-            .unwrap_or_else(|| find_from(text, &mut cursor, &format!("\"{key}\"")));
+        let at = find_member(text, &mut cursor, key, |v| v.starts_with('['));
         out.push(pkg("npm", name, version, file, lines.line_of(at)));
     }
     out
@@ -832,14 +830,12 @@ impl Cursor {
     }
 }
 
-fn seek_str(text: &str, cursor: &mut Cursor, needle: &str) -> Option<usize> {
-    cursor.seek(needle.len(), |start| {
-        text[start..].find(needle).map(|i| start + i)
-    })
-}
-
 fn find_from(text: &str, cursor: &mut Cursor, needle: &str) -> usize {
-    seek_str(text, cursor, needle).unwrap_or(0)
+    cursor
+        .seek(needle.len(), |start| {
+            text[start..].find(needle).map(|i| start + i)
+        })
+        .unwrap_or(0)
 }
 
 /// Where the member `"key": value` next sits at or after `cursor` (or anywhere, when
@@ -870,8 +866,12 @@ fn marks(text: &str, needle: &str) -> Vec<usize> {
     text.match_indices(needle).map(|(i, _)| i).collect()
 }
 
-/// The first mark at or after `at`, or `at` when there is none.
+/// The first mark at or after `at`, or `at` when there is none. An `at` of 0 is an
+/// entry that was not found (no key starts a JSON file), which stays at line 1.
 fn find_after(marks: &[usize], at: usize) -> usize {
+    if at == 0 {
+        return 0;
+    }
     marks
         .get(marks.partition_point(|&m| m < at))
         .copied()
@@ -2609,6 +2609,16 @@ mod tests {
         let found = npm(&text);
         assert_eq!(found.len(), 2000);
         assert_eq!(found[0].0, "pk0");
+        // Past the limit an entry stays at line 1, not at the first version line.
+        assert_eq!(found[1999].1, 1);
+        // Compact bun.lock entries (`"p":["p@1.0.0"]`) are found without using up misses.
+        let entries: String = (0..100)
+            .map(|i| format!("\"p{i}\":[\"p{i}@1.0.0\"]"))
+            .collect::<Vec<_>>()
+            .join(",\n");
+        let found = bun(&format!("{{\"packages\":{{\n{entries}\n}}}}"));
+        assert_eq!(found.len(), 100);
+        assert_eq!(found[99].2, 101);
     }
 
     fn osv(
