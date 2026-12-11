@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Mobile: `mobile.android-exported-provider` now reports a provider whose only permission is
+  `android:writePermission` (writes are guarded, reads are not); only `android:permission` or
+  `android:readPermission` keep an exported provider quiet. `mobile.ios-ats-disabled` also
+  reports the legacy `NSTemporaryExceptionAllowsInsecureHTTPLoads` key set to `<true/>`, and
+  `mobile.insecure-storage` also reports Swift `UserDefaults.setValue(_:forKey:)` with a
+  token-like key.
+
 - Agent: `agent.sensitive-file-access` now also matches `$HOME/` and `${HOME}/` forms of the
   home-directory credential paths (`~/.ssh`, `~/.config/gh/hosts.yml`, `~/.npmrc`, `~/.pypirc` and
   `~/.docker/config.json`), and keeps forbidding instructions naming `$HOME` / `${HOME}` quiet.
