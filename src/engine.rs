@@ -153,7 +153,7 @@ impl ExtraIgnore {
     fn ignores(&self, path: &Path, depth: usize, is_dir: bool) -> bool {
         path.ancestors().skip(1).take(depth).any(|dir| {
             self.in_dir(dir)
-                .is_some_and(|m| m.matched(path, is_dir).is_ignore())
+                .is_some_and(|m| m.matched_path_or_any_parents(path, is_dir).is_ignore())
         })
     }
 }
@@ -410,8 +410,15 @@ pub fn scan_files(root: &Path, include_tests: bool) -> Scanned {
     // A binary bun.lockb next to a text bun.lock has already been migrated:
     // the text lockfile was read, so naming the old one would be misleading.
     scanned.lockfiles_binary.retain(|rel| {
-        let sibling = base.join(rel).with_file_name(deps::BUN_TEXT_LOCKFILE);
-        !sibling.exists()
+        let is_bun_binary = rel
+            .rsplit('/')
+            .next()
+            .is_some_and(|n| n.eq_ignore_ascii_case(deps::BUN_BINARY_LOCKFILE));
+        !is_bun_binary
+            || !base
+                .join(rel)
+                .with_file_name(deps::BUN_TEXT_LOCKFILE)
+                .exists()
     });
     scanned.packages.sort();
     scanned.packages.dedup();
@@ -515,5 +522,45 @@ mod tests {
             &mut found,
         );
         assert_eq!(found, [PathBuf::from(".")]);
+    }
+
+    #[test]
+    fn extra_ignore_directory_rule_matches_nested_leaf_file() {
+        let dir =
+            std::env::temp_dir().join(format!("safe-anything-extra-ignore-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("generated/sub")).unwrap();
+        std::fs::write(dir.join(IGNORE_FILE), "generated/\n").unwrap();
+        let leaf = dir.join("generated/sub/secret.js");
+        std::fs::write(&leaf, "const x = 1;\n").unwrap();
+
+        let extra = ExtraIgnore::default();
+        assert!(extra.ignores(&leaf, 3, false));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sibling_bun_lock_only_suppresses_bun_lockb_not_other_binary_lockfiles() {
+        let dir =
+            std::env::temp_dir().join(format!("safe-anything-binary-lock-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("bun.lock"), "{}\n").unwrap();
+        std::fs::write(dir.join("bun.lockb"), b"\0binary-bun").unwrap();
+        std::fs::write(dir.join("package-lock.json"), b"\0corrupt-npm").unwrap();
+
+        let scanned = scan_files(&dir, false);
+        assert!(
+            !scanned.lockfiles_binary.iter().any(|p| p == "bun.lockb"),
+            "migrated bun.lockb should be suppressed when bun.lock exists"
+        );
+        assert!(
+            scanned
+                .lockfiles_binary
+                .iter()
+                .any(|p| p == "package-lock.json"),
+            "corrupt non-bun lockfile must remain reported in lockfiles_binary"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
