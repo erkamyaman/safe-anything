@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Secrets: `secret.aws-access-key`, `secret.github-token` and `secret.openai-key` now report
+  keys and tokens written right after an escaped newline, tab or carriage return in JSON and
+  other quoted strings, like the other provider-token rules already do (#400, #401, #402).
 - Agent: `agent.sensitive-file-access` now also matches `$HOME/` and `${HOME}/` forms of the
   home-directory credential paths (`~/.ssh`, `~/.config/gh/hosts.yml`, `~/.npmrc`, `~/.pypirc` and
   `~/.docker/config.json`), and keeps forbidding instructions naming `$HOME` / `${HOME}` quiet.
