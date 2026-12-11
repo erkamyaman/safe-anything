@@ -22,10 +22,21 @@ pub fn is_env(name: &str) -> bool {
     name == ".env" || name.starts_with(".env.")
 }
 
+/// The root `.gitignore`, read only when it is a regular file of at most 2 MB. Like git,
+/// a symlinked one is left out, so a link to `/dev/zero` cannot hang the scan.
+fn read_gitignore(root: &Path) -> Option<String> {
+    let path = root.join(".gitignore");
+    let meta = std::fs::symlink_metadata(&path).ok()?;
+    if !meta.is_file() || meta.len() > 2 * 1024 * 1024 {
+        return None;
+    }
+    std::fs::read_to_string(path).ok()
+}
+
 pub fn env_not_ignored(root: &Path, env_files: &[String]) -> Option<Finding> {
     let first_env = env_files.iter().filter(|p| !is_env_template(p)).min()?;
     // With no .gitignore nothing is ignored, so report at the env file itself.
-    let gitignore = std::fs::read_to_string(root.join(".gitignore")).ok();
+    let gitignore = read_gitignore(root);
     let covered = gitignore
         .as_deref()
         .is_some_and(|src| ignores_env(root, src));

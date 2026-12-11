@@ -157,8 +157,9 @@ fn npm_lock(file: &FileInfo, text: &str) -> Vec<Package> {
         return Vec::new();
     };
     let lines = Text::new(text);
+    let versions = marks(text, "\"version\"");
     let mut out = Vec::new();
-    let mut cursor = 0;
+    let mut cursor = Cursor::default();
     if let Some(Ordered(packages)) = &json.packages {
         for (key, p) in packages {
             let Some(name) = key.rsplit_once("node_modules/").map(|(_, n)| n) else {
@@ -176,7 +177,7 @@ fn npm_lock(file: &FileInfo, text: &str) -> Vec<Package> {
                 .filter(|n| !n.is_empty())
                 .unwrap_or(name);
             let at = find_from(text, &mut cursor, &format!("\"{key}\""));
-            let line = lines.line_of(find_after(text, at, "\"version\""));
+            let line = lines.line_of(find_after(&versions, at));
             out.push(pkg("npm", name, version, file, line));
         }
     } else if let Some(Ordered(deps)) = &json.dependencies {
@@ -192,7 +193,7 @@ fn npm_v1(
     text: &str,
     lines: &Text,
     deps: &[(String, NpmEntry)],
-    cursor: &mut usize,
+    cursor: &mut Cursor,
     out: &mut Vec<Package>,
 ) {
     for (name, entry) in deps {
@@ -236,7 +237,7 @@ fn bun_lock(file: &FileInfo, text: &str) -> Vec<Package> {
     };
     let lines = Text::new(text);
     let mut out = Vec::new();
-    let mut cursor = 0;
+    let mut cursor = Cursor::default();
     for (key, entry) in json.packages.iter().flat_map(|Ordered(p)| p) {
         let Some(spec) = entry.get(0).and_then(Value::as_str) else {
             continue;
@@ -254,11 +255,8 @@ fn bun_lock(file: &FileInfo, text: &str) -> Vec<Package> {
         // The workspaces section above lists the same names as `"name": "range"`, so
         // look for the key followed by its array.
         let needle = format!("\"{key}\": [");
-        let at = if text[cursor..].contains(&needle) {
-            find_from(text, &mut cursor, &needle)
-        } else {
-            find_from(text, &mut cursor, &format!("\"{key}\""))
-        };
+        let at = seek_str(text, &mut cursor, &needle)
+            .unwrap_or_else(|| find_from(text, &mut cursor, &format!("\"{key}\"")));
         out.push(pkg("npm", name, version, file, lines.line_of(at)));
     }
     out
@@ -604,8 +602,9 @@ fn composer_lock(file: &FileInfo, text: &str) -> Vec<Package> {
         return Vec::new();
     };
     let lines = Text::new(text);
+    let versions = marks(text, "\"version\"");
     let mut out = Vec::new();
-    let mut cursor = 0;
+    let mut cursor = Cursor::default();
     for key in ["packages", "packages-dev"] {
         for p in json
             .get(key)
@@ -628,7 +627,7 @@ fn composer_lock(file: &FileInfo, text: &str) -> Vec<Package> {
                     n,
                     v,
                     file,
-                    lines.line_of(find_after(text, at, "\"version\"")),
+                    lines.line_of(find_after(&versions, at)),
                 ));
             }
         }
@@ -649,12 +648,13 @@ fn pipfile_lock(file: &FileInfo, text: &str) -> Vec<Package> {
         return Vec::new();
     };
     let lines = Text::new(text);
+    let versions = marks(text, "\"version\"");
     let mut out = Vec::new();
     for (key, section) in [("default", &json.default), ("develop", &json.develop)] {
         let Some(Ordered(map)) = section else {
             continue;
         };
-        let mut cursor = text.find(&format!("\"{key}\"")).unwrap_or(0);
+        let mut cursor = Cursor::at(text.find(&format!("\"{key}\"")).unwrap_or(0));
         for (n, p) in map {
             let at = find_from(text, &mut cursor, &format!("\"{n}\""));
             // A git, path, file or editable entry is not fetched from PyPI.
@@ -667,7 +667,7 @@ fn pipfile_lock(file: &FileInfo, text: &str) -> Vec<Package> {
                     n,
                     v,
                     file,
-                    lines.line_of(find_after(text, at, "\"version\"")),
+                    lines.line_of(find_after(&versions, at)),
                 ));
             }
         }
@@ -715,8 +715,9 @@ fn package_resolved(file: &FileInfo, text: &str) -> Vec<Package> {
         None => (json.get("pins"), "location"),
     };
     let lines = Text::new(text);
+    let versions = marks(text, "\"version\"");
     let mut out = Vec::new();
-    let mut cursor = 0;
+    let mut cursor = Cursor::default();
     for p in pins.and_then(Value::as_array).into_iter().flatten() {
         let Some(url) = p.get(key).and_then(Value::as_str) else {
             continue;
@@ -734,7 +735,7 @@ fn package_resolved(file: &FileInfo, text: &str) -> Vec<Package> {
                 &swift_url(url),
                 v,
                 file,
-                lines.line_of(find_after(text, at, "\"version\"")),
+                lines.line_of(find_after(&versions, at)),
             ));
         }
     }
@@ -798,21 +799,52 @@ fn requirements(file: &FileInfo, text: &str) -> Vec<Package> {
     out
 }
 
-fn find_from(text: &str, cursor: &mut usize, needle: &str) -> usize {
-    let Some(at) = text[*cursor..]
-        .find(needle)
-        .map(|i| *cursor + i)
-        .or_else(|| text.find(needle))
-    else {
-        return 0;
-    };
-    *cursor = at + needle.len();
-    at
+/// Where the next lockfile entry is looked for. Entries are read in file order, so a
+/// search starts after the last match. A search that misses reads the rest of the file
+/// and then the whole of it, so after `MAX_MISSES` misses (keys written with escapes,
+/// say) the remaining entries are not looked for and get line 1. Without that limit a
+/// crafted lockfile takes quadratic time.
+#[derive(Default)]
+struct Cursor {
+    at: usize,
+    misses: u32,
+}
+
+const MAX_MISSES: u32 = 32;
+
+impl Cursor {
+    fn at(at: usize) -> Self {
+        Cursor { at, misses: 0 }
+    }
+
+    /// Runs `find` from the cursor, then once more from the start of the file when that
+    /// misses. Moves the cursor past a match of `len` bytes.
+    fn seek(&mut self, len: usize, find: impl Fn(usize) -> Option<usize>) -> Option<usize> {
+        if self.misses >= MAX_MISSES {
+            return None;
+        }
+        let at = find(self.at).or_else(|| {
+            self.misses += 1;
+            find(0)
+        })?;
+        self.at = at + len;
+        Some(at)
+    }
+}
+
+fn seek_str(text: &str, cursor: &mut Cursor, needle: &str) -> Option<usize> {
+    cursor.seek(needle.len(), |start| {
+        text[start..].find(needle).map(|i| start + i)
+    })
+}
+
+fn find_from(text: &str, cursor: &mut Cursor, needle: &str) -> usize {
+    seek_str(text, cursor, needle).unwrap_or(0)
 }
 
 /// Where the member `"key": value` next sits at or after `cursor` (or anywhere, when
 /// there is none) for which `value` accepts the text after the colon.
-fn find_member(text: &str, cursor: &mut usize, key: &str, value: impl Fn(&str) -> bool) -> usize {
+fn find_member(text: &str, cursor: &mut Cursor, key: &str, value: impl Fn(&str) -> bool) -> usize {
     let needle = format!("\"{key}\"");
     let from = |start: usize| {
         text[start..]
@@ -825,18 +857,25 @@ fn find_member(text: &str, cursor: &mut usize, key: &str, value: impl Fn(&str) -
                     .is_some_and(|v| value(v.trim_start()))
             })
     };
-    let Some(at) = from(*cursor)
-        .or_else(|| from(0))
-        .or_else(|| text.find(&needle))
-    else {
-        return 0;
-    };
-    *cursor = at + needle.len();
-    at
+    cursor
+        .seek(needle.len(), |start| {
+            from(start).or_else(|| (start == 0).then(|| text.find(&needle)).flatten())
+        })
+        .unwrap_or(0)
 }
 
-fn find_after(text: &str, at: usize, needle: &str) -> usize {
-    text[at..].find(needle).map(|i| at + i).unwrap_or(at)
+/// Every place `needle` starts in `text`, so that `find_after` is a binary search
+/// rather than a scan to the end of the file for each package.
+fn marks(text: &str, needle: &str) -> Vec<usize> {
+    text.match_indices(needle).map(|(i, _)| i).collect()
+}
+
+/// The first mark at or after `at`, or `at` when there is none.
+fn find_after(marks: &[usize], at: usize) -> usize {
+    marks
+        .get(marks.partition_point(|&m| m < at))
+        .copied()
+        .unwrap_or(at)
 }
 
 pub fn findings(packages: &[Package], found: HashMap<usize, Vec<Advisory>>) -> Vec<Finding> {
@@ -2538,14 +2577,38 @@ mod tests {
     #[test]
     fn a_search_that_misses_does_not_move_the_cursor_into_a_character() {
         let text = "\u{e9}\u{e9}\u{e9}{\"b\": {}}";
-        let mut cursor = 0;
+        let mut cursor = Cursor::default();
         assert_eq!(find_member(text, &mut cursor, "a", |_| true), 0);
-        assert_eq!(cursor, 0);
+        assert_eq!(cursor.at, 0);
         assert_eq!(find_from(text, &mut cursor, "\"a\""), 0);
-        assert_eq!(cursor, 0);
+        assert_eq!(cursor.at, 0);
         assert_eq!(find_member(text, &mut cursor, "b", |_| true), 7);
         let text = "{\"\u{e9}\": 1, \"dependencies\": {\"\\u0061\": {\"version\": \"1.0.0\"}, \"b\": {\"version\": \"1.0.0\"}}}";
         assert_eq!(npm(text).len(), 2);
+    }
+
+    #[test]
+    fn a_lockfile_whose_keys_never_match_stops_being_searched() {
+        // Each miss reads the whole file; past MAX_MISSES no more searches run.
+        let searches = std::cell::Cell::new(0);
+        let mut cursor = Cursor::default();
+        for _ in 0..MAX_MISSES + 100 {
+            let found = cursor.seek(1, |_| {
+                searches.set(searches.get() + 1);
+                None
+            });
+            assert_eq!(found, None);
+        }
+        assert_eq!(searches.get(), 2 * MAX_MISSES);
+        // Every package is still read, with escaped keys that never match literally.
+        let packages: String = (0..2000)
+            .map(|i| format!("\"node_modules/\\u0070k{i}\": {{\"version\": \"1.0.0\"}}"))
+            .collect::<Vec<_>>()
+            .join(",\n");
+        let text = format!("{{\"lockfileVersion\": 3, \"packages\": {{\n{packages}\n}}}}");
+        let found = npm(&text);
+        assert_eq!(found.len(), 2000);
+        assert_eq!(found[0].0, "pk0");
     }
 
     fn osv(

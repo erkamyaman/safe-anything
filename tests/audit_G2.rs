@@ -396,6 +396,31 @@ fn nested_safe_anything_ignore_and_gitignore_files_work() {
 }
 
 #[test]
+fn a_deeper_gitignore_can_bring_a_file_back() {
+    let dir = Tmp::new();
+    for f in ["a.js", "sub/keep.js", "sub/b.js"] {
+        dir.write(f, "eval(x)\n");
+    }
+    dir.write(".gitignore", "*.js\n");
+    dir.write("sub/.gitignore", "!keep.js\n");
+    assert_eq!(paths(dir.path(), &[]), ["sub/keep.js"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_gitignore_that_is_a_symlink_is_not_read() {
+    // A link to /dev/zero made the walker read without end until it ran out of memory.
+    let dir = Tmp::new();
+    dir.write("a.js", "eval(x)\n");
+    dir.write("sub/b.js", "eval(x)\n");
+    std::os::unix::fs::symlink("/dev/zero", dir.path().join(".gitignore")).unwrap();
+    std::os::unix::fs::symlink("/dev/zero", dir.path().join("sub/.gitignore")).unwrap();
+    std::os::unix::fs::symlink("/dev/zero", dir.path().join("sub/.safe-anything-ignore")).unwrap();
+    dir.write(".env", "TOKEN=x\n");
+    assert_eq!(paths(dir.path(), &[]), [".env", "a.js", "sub/b.js"]);
+}
+
+#[test]
 fn a_global_gitignore_does_not_apply() {
     let dir = Tmp::new();
     dir.write("a.js", "eval(x)\n");
