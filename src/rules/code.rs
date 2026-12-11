@@ -572,14 +572,14 @@ pub static RULES: &[Rule] = &[
         py,
         concat!(
             r#"\bf"\s*"#,
-            kw!(r#"(?:[^"\\]|\\.)"#, r"(?:\s|\\[nrt])"),
-            r#"[^"]*\{|\bf'\s*"#,
-            kw!(r#"(?:[^'\\]|\\.)"#, r"(?:\s|\\[nrt])"),
-            r#"[^']*\{|"\s*"#,
-            kw!(r#"(?:[^"\\]|\\.)"#, r"(?:\s|\\[nrt])"),
-            r#"[^"]*"\s*(?:%\s*[\w(]|\+\s*[A-Za-z_]|\.format\()|'\s*"#,
-            kw!(r#"(?:[^'\\]|\\.)"#, r"(?:\s|\\[nrt])"),
-            r#"[^']*'\s*(?:%\s*[\w(]|\+\s*[A-Za-z_]|\.format\()|"#,
+            kw!(r#"(?:[^"\\]|\\(?:\r?\n|.))"#, r"(?:\s|\\[nrt])"),
+            r#"(?:[^"\\]|\\(?:\r?\n|.))*\{|\bf'\s*"#,
+            kw!(r#"(?:[^'\\]|\\(?:\r?\n|.))"#, r"(?:\s|\\[nrt])"),
+            r#"(?:[^'\\]|\\(?:\r?\n|.))*\{|"\s*"#,
+            kw!(r#"(?:[^"\\]|\\(?:\r?\n|.))"#, r"(?:\s|\\[nrt])"),
+            r#"(?:[^"\\]|\\(?:\r?\n|.))*"\s*(?:%\s*[\w(]|\+\s*[A-Za-z_]|\.format\()|'\s*"#,
+            kw!(r#"(?:[^'\\]|\\(?:\r?\n|.))"#, r"(?:\s|\\[nrt])"),
+            r#"(?:[^'\\]|\\(?:\r?\n|.))*'\s*(?:%\s*[\w(]|\+\s*[A-Za-z_]|\.format\()|"#,
             sql_join!(r#"""#, dq!(), r"\+", r"[A-Za-z_]"),
             r#"|"#,
             sql_join!(r"'", sq!(), r"\+", r"[A-Za-z_]")
@@ -645,8 +645,9 @@ pub static RULES: &[Rule] = &[
         jvm,
         concat!(
             r#""\s*"#,
-            kw!(".", r"(?:\s|\\[nrt])"),
-            r#"[^"]*"\s*\+\s*[A-Za-z_]"#
+            kw!(dq!(), r"(?:\s|\\[nrt])"),
+            dq!(),
+            r#"*"\s*\+\s*[A-Za-z_]"#
         ),
         None,
         SQLI_MSG,
@@ -757,9 +758,11 @@ pub static RULES: &[Rule] = &[
         High,
         cs,
         concat!(
-            r#""\s*"#,
+            r#"@"\s*"#,
+            kw!(r#"(?:[^"]|"")"#, r"\s"),
+            r#"(?:[^"]|"")*"\s*\+\s*[A-Za-z_]|"\s*"#,
             kw!(r#"(?:[^"\\]|\\.)"#, r"(?:\s|\\[nrt])"),
-            r#"[^"]*"\s*\+\s*[A-Za-z_]|"#,
+            r#"(?:[^"\\]|\\.)*"\s*\+\s*[A-Za-z_]|"#,
             sql_join!(r#"""#, dq!(), r"\+", r"[A-Za-z_]"),
             r#"|\$"\s*"#,
             // Single-line body. There is no `[^@]` guard before the `$"`:
@@ -931,7 +934,8 @@ pub static RULES: &[Rule] = &[
         "code.jwt-none",
         High,
         js_py,
-        r#"algorithms\s*[:=]\s*\[\s*['"]none['"]|['"]verify_signature['"]\s*:\s*False|jwt\.decode\([^)]*verify\s*=\s*False"#,
+        // `none` can sit anywhere in the allow list; `[^\]]*` stays inside the list's own brackets.
+        r#"algorithms\s*[:=]\s*\[[^\]]*['"]none['"]|['"]verify_signature['"]\s*:\s*False|jwt\.decode\([^)]*verify\s*=\s*False"#,
         None,
         "JWT signatures are not checked, so anyone can forge a token.",
         "Verify tokens with a fixed list of real algorithms (e.g. RS256 or HS256) and the right key."
@@ -1949,6 +1953,25 @@ impl JavaFlow {
     }
 }
 
+pub(crate) fn java_match_masked(
+    file: &FileInfo,
+    src: &str,
+    at: usize,
+    cache: &mut JavaFile,
+) -> bool {
+    if !java(file) {
+        return false;
+    }
+    let Some(code) = cache
+        .masked
+        .get_or_insert_with(|| java_masked(src))
+        .as_deref()
+    else {
+        return false;
+    };
+    code.as_bytes().get(at).is_some_and(|&b| b == b' ')
+}
+
 pub(crate) fn keep_java_input_flow(
     file: &FileInfo,
     src: &str,
@@ -1977,6 +2000,10 @@ pub(crate) fn keep_java_input_flow(
         return true;
     };
     let bytes = code.as_bytes();
+    let lead = matched.len() - matched.trim_start().len();
+    if bytes.get(start + lead).is_none_or(|&b| b == b' ') {
+        return false;
+    }
     if kind == 0 && !matched.contains("getWriter") {
         let receiver_end = matched
             .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$'))
@@ -2937,5 +2964,78 @@ Runtime.getRuntime().exec(cmd);"#,
             ),
             vec![3]
         );
+    }
+
+    #[test]
+    fn java_taint_filter_ignores_matches_inside_strings_and_inline_comments() {
+        let src = r#"class Files {
+    void handle(HttpServletRequest request) {
+        String name = request.getParameter("name");
+        String help = "Never pass raw input to Paths.get(name)";
+        int ok = 1; /* Runtime.getRuntime().exec(name) */
+        log.info(name);
+    }
+}
+"#;
+        let found = check(&FileInfo::new("Files.java"), src, false);
+        assert!(
+            found
+                .iter()
+                .all(|f| f.rule != "code.path-traversal" && f.rule != "code.command-injection"),
+            "unexpected findings in strings/comments: {found:#?}"
+        );
+
+        let embedded = r#"class Cmd {
+    void handle(String cmd) {
+        String a = "Runtime.getRuntime().exec("; Runtime.getRuntime().exec(cmd); String b = "+x";
+    }
+}
+"#;
+        let found_embedded = check(&FileInfo::new("Cmd.java"), embedded, false);
+        assert!(
+            found_embedded
+                .iter()
+                .any(|f| f.rule == "code.command-injection"),
+            "live exec(cmd) after string-literal lookalike must still be reported: {found_embedded:#?}"
+        );
+    }
+
+    #[test]
+    fn sql_injection_stays_inside_one_string_and_handles_escaped_quotes() {
+        let fp = r#"String a = "Select a file"; String b = "loaded from disk: " + path;"#;
+        let fp_found = check(&FileInfo::new("App.java"), fp, false);
+        assert!(
+            fp_found.iter().all(|f| f.rule != "code.sql-injection"),
+            "must not cross string literal boundaries: {fp_found:#?}"
+        );
+
+        for (file, line) in [
+            (
+                "Repo.java",
+                r#"String q = "SELECT * FROM \"users\" WHERE id = " + userId;"#,
+            ),
+            (
+                "repo.py",
+                r#"q = "SELECT * FROM \"users\" WHERE id = " + user_id"#,
+            ),
+            (
+                "repo_cont.py",
+                "q = \"SELECT * FROM users \\\nWHERE id = \" + user_id",
+            ),
+            (
+                "Repo.cs",
+                r#"var q = "SELECT * FROM \"users\" WHERE id = " + userId;"#,
+            ),
+            (
+                "Verbatim.cs",
+                r#"var q = @"SELECT * FROM users WHERE name = 'DOMAIN\" + userName + "'"; "#,
+            ),
+        ] {
+            let found = check(&FileInfo::new(file), line, false);
+            assert!(
+                found.iter().any(|f| f.rule == "code.sql-injection"),
+                "expected code.sql-injection for {file}: {found:#?}"
+            );
+        }
     }
 }

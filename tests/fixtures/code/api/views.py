@@ -73,6 +73,8 @@ def handler(): exec(request.form["code"])
 def handler(cmd=exec(code)): pass
 print('a\'b'); exec(code)
 s = "a\"exec("
+jwt.decode(token, key, algorithms=["HS256", "none"])
+jwt.decode(token, key, algorithms=["HS256", "RS256"])
 app.add_middleware(CORSMiddleware, allow_origins=["https://a.test", "*"], allow_methods=["*"])
 app.add_middleware(CORSMiddleware, allow_origins=["https://app.example.com"], allow_methods=["*"], allow_headers=["*"])
 CORS(app, resources={r"/api/*": {"origins": "*"}})
