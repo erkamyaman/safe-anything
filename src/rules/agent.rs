@@ -2274,7 +2274,7 @@ impl TomlReader<'_> {
 
     fn multiline(&mut self, quote: &str, escapes: bool) -> TomlResult<Value> {
         let body = &self.src[self.i + 3..];
-        let end = multiline_end(body, quote).ok_or(())?;
+        let end = multiline_end(body, quote, escapes).ok_or(())?;
         let out = multiline_value(&body[..end], escapes)?;
         self.i += 3 + end + 3;
         Ok(Value::String(out))
@@ -2282,13 +2282,31 @@ impl TomlReader<'_> {
 }
 
 /// Where the closing quotes of a multi-line string sit in `body`, the text after the opening ones.
-fn multiline_end(body: &str, quote: &str) -> Option<usize> {
-    let mut end = body.find(quote)?;
-    // Up to two more quotes may end the string: `""""` is a quote and then the end.
-    while body[end + 3..].starts_with(&quote[..1]) && end + 3 < body.len() {
-        end += 1;
+fn multiline_end(body: &str, quote: &str, escapes: bool) -> Option<usize> {
+    let q = quote.as_bytes()[0];
+    let bytes = body.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if escapes && bytes[i] == b'\\' {
+            i = i.checked_add(2)?;
+            continue;
+        }
+        if bytes[i] == q && bytes.get(i + 1) == Some(&q) && bytes.get(i + 2) == Some(&q) {
+            let mut end = i;
+            let mut extra = 0usize;
+            // Up to two more quotes may end the string: `""""` is a quote and then the end.
+            while bytes.get(end + 3) == Some(&q) {
+                extra += 1;
+                if extra > 2 {
+                    return None;
+                }
+                end += 1;
+            }
+            return Some(end);
+        }
+        i += 1;
     }
-    Some(end)
+    None
 }
 
 /// The value of the text between the quotes of a multi-line string: a line break right after the
@@ -2394,7 +2412,7 @@ fn toml_value_string(src: &str, key_at: usize, expected: &str) -> Option<(usize,
     };
     let (start, end, value) = if src[i..].starts_with(quote) {
         let body = &src[i + 3..];
-        let end = multiline_end(body, quote)?;
+        let end = multiline_end(body, quote, escapes)?;
         (
             i + 3,
             i + 3 + end,
@@ -2533,11 +2551,11 @@ fn skip_item(src: &str, mut i: usize, toml: bool) -> Option<usize> {
     loop {
         match *b.get(i)? {
             b'"' if toml && src[i..].starts_with("\"\"\"") => {
-                i += 6 + multiline_end(&src[i + 3..], "\"\"\"")?;
+                i += 6 + multiline_end(&src[i + 3..], "\"\"\"", true)?;
             }
             b'"' => i = string_end(b, i)? + 1,
             b'\'' if toml && src[i..].starts_with("\'\'\'") => {
-                i += 6 + multiline_end(&src[i + 3..], "\'\'\'")?;
+                i += 6 + multiline_end(&src[i + 3..], "\'\'\'", false)?;
             }
             b'\'' if toml => i += 2 + src[i + 1..].find('\'')?,
             b'[' | b'{' => {
@@ -4008,5 +4026,32 @@ trust_level = "trusted"
                 "expected agent.sensitive-file-access for: {src:?}"
             );
         }
+    }
+
+    #[test]
+    fn toml_multiline_basic_string_respects_escapes_and_quote_limit() {
+        assert_eq!(multiline_end(r#"foo\"""bar""""#, "\"\"\"", true), Some(10));
+        assert_eq!(multiline_end(r#"foo\\""""#, "\"\"\"", true), Some(5));
+        assert_eq!(multiline_end("foo\"\"\"\"\"\"", "\"\"\"", true), None);
+
+        let src = r#"[mcp_servers.demo]
+command = "npx"
+args = ["-y", """foo\"""bar""", "@acme/server"]
+"#;
+        let info = FileInfo::new(".codex/config.toml");
+        let findings: Vec<Finding> = structured(&info, &Text::new(src))
+            .into_iter()
+            .map(|(f, _)| f)
+            .collect();
+        assert!(
+            findings
+                .iter()
+                .all(|f| f.rule != "agent.unparseable-config"),
+            "valid escaped multiline TOML must parse cleanly: {findings:?}"
+        );
+        assert!(
+            findings.iter().any(|f| f.rule == "agent.mcp-unpinned"),
+            "expected agent.mcp-unpinned on unpinned npx server: {findings:?}"
+        );
     }
 }
