@@ -698,7 +698,7 @@ pub static RULES: &[Rule] = &[
         family: Family::Secret,
         severity: Severity::High,
         files: any_text,
-        pattern: r#"\b[a-z][a-z0-9+.\-]*://[^\s:/@"'`]+:[^\s@/"'`$]{4,}@[^\s"'`]+"#,
+        pattern: r#"\b[a-z][a-z0-9+.\-]*://[^\s:/@"'`]*:[^\s@/"'`$]{4,}@[^\s"'`]+"#,
         unless: Some(
             r"(?i)localhost|127\.0\.0\.1|0\.0\.0\.0|example\.(com|org)|:password@|:pass@|:<[^>@]*>@|\$\{|\buser(?:name)?:(?:token|pass(?:word)?|secret|pat)@|:\*+@",
         ),
