@@ -86,7 +86,6 @@ runs:
         [ -n "$BASELINE" ] && args+=(--baseline "$BASELINE")
         # A symlink committed at the SARIF path, or at a folder on a relative one, would send
         # the write outside the checkout.
-        if [ -L "$SARIF" ]; then rm -f -- "$SARIF"; fi
         case "$SARIF" in
           /*) ;;
           *)
@@ -97,6 +96,7 @@ runs:
             done
             ;;
         esac
+        if [ -L "$SARIF" ]; then rm -f -- "$SARIF"; fi
         case "$(safe-anything --help)" in
           *--sarif-file*)
             # One scan writes the SARIF file and prints the report.

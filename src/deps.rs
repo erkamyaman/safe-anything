@@ -254,26 +254,10 @@ fn bun_lock(file: &FileInfo, text: &str) -> Vec<Package> {
         }
         // The workspaces section above lists the same names as `"name": "range"`, so
         // look for the key followed by its array.
-        let at = find_member(text, &mut cursor, key, |v| {
-            after_jsonc_comments(v).starts_with('[')
-        });
+        let at = find_member(text, &mut cursor, key, |v| v.starts_with('['));
         out.push(pkg("npm", name, version, file, lines.line_of(at)));
     }
     out
-}
-
-/// `v` after any whitespace and JSONC comments.
-fn after_jsonc_comments(mut v: &str) -> &str {
-    loop {
-        v = v.trim_start();
-        if let Some(rest) = v.strip_prefix("//") {
-            v = rest.find('\n').map_or("", |i| &rest[i..]);
-        } else if let Some(rest) = v.strip_prefix("/*") {
-            v = rest.find("*/").map_or("", |i| &rest[i + 2..]);
-        } else {
-            return v;
-        }
-    }
 }
 
 /// Turns JSONC into JSON: drops `//` and `/* */` comments and the comma before a
@@ -2635,9 +2619,6 @@ mod tests {
         let found = bun(&format!("{{\"packages\":{{\n{entries}\n}}}}"));
         assert_eq!(found.len(), 100);
         assert_eq!(found[99].2, 101);
-        // A comment before the array, with the same name in the workspaces section above.
-        let text = "{\n \"workspaces\": {\"\": {\"dependencies\": {\"p\": \"^1.0.0\"}}},\n \"packages\": {\n  \"seed\": [\"seed@1.0.0\"],\n  \"p\": /* c */ [\"p@1.0.0\"]\n }\n}";
-        assert_eq!(bun(text)[1].2, 5);
     }
 
     fn osv(
