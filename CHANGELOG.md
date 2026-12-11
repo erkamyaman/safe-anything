@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Agent: `agent.sensitive-file-access` now also matches `$HOME/` and `${HOME}/` forms of the
+  home-directory credential paths (`~/.ssh`, `~/.config/gh/hosts.yml`, `~/.npmrc`, `~/.pypirc` and
+  `~/.docker/config.json`), and keeps forbidding instructions naming `$HOME` / `${HOME}` quiet.
 - Dependencies: a lockfile whose keys are written with escapes no longer takes quadratic
   time. A crafted 2 MB `package-lock.json` took about 3 minutes and now takes under a second.
   After 32 keys that can't be found as written, the rest of that lockfile's packages are

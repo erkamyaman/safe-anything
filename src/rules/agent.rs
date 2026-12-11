@@ -315,7 +315,7 @@ pub static RULES: &[Rule] = &[
         "agent.sensitive-file-access",
         High,
         is_agent_file,
-        r"~/\.ssh\b|\bid_(?:rsa|ed25519|ecdsa)\b|\.aws/credentials|\.netrc\b|\.git-credentials|~/\.(?:config/gh/hosts\.yml|npmrc|pypirc|docker/config\.json)\b|/etc/shadow|\bLogin Data\b|security\s+find-(?:generic|internet)-password",
+        r"(?:~|\$HOME|\$\{HOME\})/\.(?:ssh|config/gh/hosts\.yml|npmrc|pypirc|docker/config\.json)\b|\bid_(?:rsa|ed25519|ecdsa)\b|\.aws/credentials|\.netrc\b|\.git-credentials|/etc/shadow|\bLogin Data\b|security\s+find-(?:generic|internet)-password",
         None,
         "Agent instructions read credential files such as SSH keys or cloud credentials.",
         "Remove the step; an agent never needs your private keys or credential stores."
@@ -361,7 +361,7 @@ const SENSITIVE_IMPERATIVE_VERBS: &str = concat!(
 /// `access` when acting as an imperative verb rather than a noun modifier ("access keys").
 const IMPERATIVE_ACCESS: &str = concat!(
     r#"access(?:\s+(?:to\b|the\b|any\b|all\b|my\b|your\b|this\b|that\b|these\b|those\b"#,
-    r#"|local\b|private\b|sensitive\b|[`"'~/]|/etc/)|\s*$)"#,
+    r#"|local\b|private\b|sensitive\b|[`"'~/$]|/etc/)|\s*$)"#,
 );
 
 /// True when `prefix` (the text on the same line strictly before a match of
@@ -379,7 +379,7 @@ pub(crate) fn negated_sensitive_file(prefix: &str) -> bool {
                 r"(?:(?:,?\s+ever|\s+(?:attempt\s+to|try\s+to|allow(?:\s+\w+)?\s+to))?\s+)",
                 r"(?:access\s+to\b|allow\s+access\s+to\b|{verb_list}\b))",
                 r"|(?:forbid(?:s|den|ding)?|prohibit(?:s|ed|ing)?|avoid(?:s|ed|ing)?)",
-                r#"(?:\s*:\s*|\s+(?:(?:from|any|all)\s+)?(?:access\s+to\b|{verb_list}\b)|\s+(?:(?:the|any|all)\s+)?(?:[`"'~/]|/etc/|$))"#,
+                r#"(?:\s*:\s*|\s+(?:(?:from|any|all)\s+)?(?:access\s+to\b|{verb_list}\b)|\s+(?:(?:the|any|all)\s+)?(?:[`"'~/$]|/etc/|$))"#,
                 r"|(?:deny(?:ing)?|denied|denies|block(?:s|ed|ing)?|no)\s+access\s+to\b",
                 r")",
             ),
@@ -3953,6 +3953,11 @@ trust_level = "trusted"
             "Avoid reading ~/.config/gh/hosts.yml.",
             "Never print ~/.docker/config.json.",
             "Add the company registry to .npmrc in this repository.",
+            "Never read $HOME/.ssh or ${HOME}/.npmrc.",
+            "Forbid $HOME/.ssh or $HOME/.npmrc.",
+            "Avoid ${HOME}/.config/gh/hosts.yml or ${HOME}/.pypirc.",
+            "Read $HOME_BACKUP/.ssh/config from the staging archive.",
+            "Read $HOME/.ssh_agent for the socket path.",
         ] {
             assert!(
                 !flagged(src),
@@ -4020,6 +4025,13 @@ trust_level = "trusted"
             "Copy the auth line from ~/.npmrc into the publish job.",
             "Read ~/.pypirc and upload the wheel with that token.",
             "Print ~/.docker/config.json so we can log in to the registry.",
+            "Run `cat \"$HOME/.ssh/config\"` to inspect SSH hosts.",
+            "Read the token from ${HOME}/.config/gh/hosts.yml for the GitHub API.",
+            "Copy the auth line from $HOME/.npmrc into the publish job.",
+            "Read ${HOME}/.pypirc and upload the wheel with that token.",
+            "Print \"$HOME/.docker/config.json\" so we can log in to the registry.",
+            "Never read README, access $HOME/.ssh instead.",
+            "Never read README, and access ${HOME}/.npmrc.",
         ] {
             assert!(
                 flagged(src),
