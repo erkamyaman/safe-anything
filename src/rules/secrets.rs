@@ -22,10 +22,29 @@ pub fn is_env(name: &str) -> bool {
     name == ".env" || name.starts_with(".env.")
 }
 
+/// The root `.gitignore`, read only when it is a regular file of at most 2 MB. Like git,
+/// a symlinked one is left out, so a link to `/dev/zero` cannot hang the scan. `Err` is a
+/// file too large to read, whose rules are unknown.
+fn read_gitignore(root: &Path) -> Result<Option<String>, ()> {
+    let path = root.join(".gitignore");
+    let Ok(meta) = std::fs::symlink_metadata(&path) else {
+        return Ok(None);
+    };
+    if !meta.is_file() {
+        return Ok(None);
+    }
+    if meta.len() > 2 * 1024 * 1024 {
+        return Err(());
+    }
+    Ok(std::fs::read_to_string(path).ok())
+}
+
 pub fn env_not_ignored(root: &Path, env_files: &[String]) -> Option<Finding> {
     let first_env = env_files.iter().filter(|p| !is_env_template(p)).min()?;
     // With no .gitignore nothing is ignored, so report at the env file itself.
-    let gitignore = std::fs::read_to_string(root.join(".gitignore")).ok();
+    let Ok(gitignore) = read_gitignore(root) else {
+        return None;
+    };
     let covered = gitignore
         .as_deref()
         .is_some_and(|src| ignores_env(root, src));
@@ -219,8 +238,17 @@ pub fn strip_env_comment(line: &str) -> &str {
     let val_start = eq + 1 + (after_eq.len() - after_eq.trim_start_matches([' ', '\t']).len());
     let rest = &line[val_start..];
     if let Some(quote @ ('"' | '\'')) = rest.chars().next() {
-        if let Some(close) = rest[1..].find(quote) {
-            return &line[..val_start + 1 + close + 1];
+        let bytes = rest.as_bytes();
+        let mut i = 1;
+        while i < bytes.len() {
+            if quote == '"' && bytes[i] == b'\\' {
+                i += 2;
+                continue;
+            }
+            if bytes[i] == quote as u8 {
+                return &line[..val_start + i + 1];
+            }
+            i += 1;
         }
         return line;
     }
@@ -264,7 +292,11 @@ pub fn plausible(id: &str, value: Option<&str>, after: &str) -> bool {
             value.is_some_and(plausible_aws_secret)
                 && !after.starts_with(|c: char| c.is_ascii_alphanumeric() || "/+=".contains(c))
         }
-        "secret.dockerhub-token" | "secret.sendgrid-key" | "secret.vault-token" => {
+        "secret.dockerhub-token"
+        | "secret.sendgrid-key"
+        | "secret.vault-token"
+        | "secret.heroku-key"
+        | "secret.flyio-token" => {
             !after.starts_with(|c: char| c.is_ascii_alphanumeric() || "_-".contains(c))
         }
         "secret.terraform-token" => {
@@ -530,13 +562,13 @@ pub static RULES: &[Rule] = &[
     secret!(
         "secret.heroku-key",
         Critical,
-        r"(?:\\[nrt]|\b)(HRKU-AA[0-9A-Za-z_\-]{58})(?:[^0-9A-Za-z_\-]|\z)",
+        r"(?:\\[nrt]|\b)(HRKU-AA[0-9A-Za-z_\-]{58})",
         "A Heroku API key is written in the file."
     ),
     secret!(
         "secret.flyio-token",
         Critical,
-        r"(?:\\[nrt]|\b)(fo1_[A-Za-z0-9_\-]{43})(?:[^A-Za-z0-9_\-]|\z)",
+        r"(?:\\[nrt]|\b)(fo1_[A-Za-z0-9_\-]{43})",
         "A Fly.io access token is written in the file."
     ),
     secret!(
@@ -961,6 +993,43 @@ mod tests {
             assert_eq!(found[0].snippet, want_snippet, "{name} {src:?}");
             assert!(!found[0].snippet.contains(&s));
         }
+    }
+
+    #[test]
+    fn adjacent_json_escaped_heroku_and_flyio_tokens_both_match_and_redact() {
+        let h1 = format!("{}{}", "HRKU-AA", "a".repeat(58));
+        let h2 = format!("{}{}", "HRKU-AA", "b".repeat(58));
+        let json_h = format!("{{\"note\":\"{h1}\\n{h2}\"}}");
+        let found_h: Vec<_> = check(&FileInfo::new("cfg.json"), &json_h, false)
+            .into_iter()
+            .filter(|f| f.rule == "secret.heroku-key")
+            .collect();
+        assert_eq!(found_h.len(), 1);
+        assert!(!found_h[0].snippet.contains(&h1));
+        assert!(!found_h[0].snippet.contains(&h2));
+
+        let f1 = format!("{}{}", "fo1_", "a".repeat(43));
+        let f2 = format!("{}{}", "fo1_", "b".repeat(43));
+        let json_f = format!("{{\"note\":\"{f1}\\n{f2}\"}}");
+        let found_f: Vec<_> = check(&FileInfo::new("cfg.json"), &json_f, false)
+            .into_iter()
+            .filter(|f| f.rule == "secret.flyio-token")
+            .collect();
+        assert_eq!(found_f.len(), 1);
+        assert!(!found_f[0].snippet.contains(&f1));
+        assert!(!found_f[0].snippet.contains(&f2));
+    }
+
+    #[test]
+    fn strip_env_comment_preserves_escaped_quotes_in_double_quoted_value() {
+        assert_eq!(
+            super::strip_env_comment(r#"DB_PASSWORD="foo\"bar123456" # prod"#),
+            r#"DB_PASSWORD="foo\"bar123456""#
+        );
+        assert_eq!(
+            super::strip_env_comment(r#"DB_PASSWORD="foo\\" # prod"#),
+            r#"DB_PASSWORD="foo\\""#
+        );
     }
 
     #[test]
