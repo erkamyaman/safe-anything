@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Secrets: `secret.url-credentials` now reports a connection string with a password and no user
+  name, the form Redis uses (`redis://:<password>@host:6379`, `rediss://...`). It needed at
+  least one character before the `:`. `localhost` and `<password>` placeholders stay quiet
+  (#399 by @hemanthexe).
 - Agent: `agent.sensitive-file-access` now also matches `$HOME/` and `${HOME}/` forms of the
   home-directory credential paths (`~/.ssh`, `~/.config/gh/hosts.yml`, `~/.npmrc`, `~/.pypirc` and
   `~/.docker/config.json`), and keeps forbidding instructions naming `$HOME` / `${HOME}` quiet.
