@@ -275,3 +275,6 @@ web/app.js:76 code.unsafe-deserialization
 web/app.js:77 code.unsafe-deserialization
 web/app.js:78 code.unsafe-deserialization
 api/index.php:18 code.cors-wildcard
+web/app.js:82 code.jwt-none
+web/app.js:83 code.jwt-none
+api/views.py:76 code.jwt-none
