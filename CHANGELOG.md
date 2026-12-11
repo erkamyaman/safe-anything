@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- CLI: `--list-rules --severity` now lists only rules at or above the requested severity, in both
+  the text table and JSON output.
 - Agent: `agent.sensitive-file-access` now also matches `$HOME/` and `${HOME}/` forms of the
   home-directory credential paths (`~/.ssh`, `~/.config/gh/hosts.yml`, `~/.npmrc`, `~/.pypirc` and
   `~/.docker/config.json`), and keeps forbidding instructions naming `$HOME` / `${HOME}` quiet.
