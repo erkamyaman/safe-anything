@@ -7,3 +7,4 @@ AccessToken: "xoxp-...",
 const atlas = "mongodb+srv://<username>:<password>@cluster0.abcde.mongodb.net/test";
 const cache = "redis://:{{fake:db-password}}@cache.acme-prod.io:6379/0";
 const cacheDocs = "redis://:<password>@cache.acme-prod.io:6379";
+const caches = "redis://:<password>@cache.acme-prod.io|redis://admin:{{fake:db-password}}@cache.acme-prod.io:6379";
