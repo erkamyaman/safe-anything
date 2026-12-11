@@ -13,8 +13,9 @@
 - Report: control characters in paths, snippets and messages are written out as `\u{1b}` in
   the terminal report, so a scanned file can't send escape sequences or start a line of its
   own, such as a `::error` workflow command in a GitHub Actions log.
-- Action: a symlink at the `sarif` path is removed before the scan, so a pull request can't
-  point the SARIF write at a file outside the checkout.
+- Action: a symlink at the `sarif` path is removed before the scan, and a relative `sarif`
+  path through a symlinked folder stops the step, so a pull request can't point the SARIF
+  write at a file outside the checkout.
 - Code: `code.jwt-none` now reports `"none"` anywhere in the `algorithms` list, like
   `["HS256", "none"]`, not only when it comes first (#365).
 - MCP: `safe-anything mcp --offline` starts the server offline. Every `scan` then skips the
