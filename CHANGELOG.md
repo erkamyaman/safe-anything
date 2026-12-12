@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- SQL: `code.sql-plaintext-password` now also reports `IDENTIFIED WITH <plugin> BY '...'`, with the plugin
+  name quoted or not, like `caching_sha2_password` or `mysql_native_password`. `IDENTIFIED WITH auth_socket`
+  and `AS '...'` LDAP names stay quiet (#445).
 - Config: `config.docker-secret-env` now also reports `ENV` and `ARG` names with `PASSWD`, or with
   `PASS` or `PWD` as the last part, like `DB_PASS`, `MYSQL_ROOT_PASSWD` and `ADMIN_PWD`.
   `PASSENGER_APP_ENV` and a reference like `ENV DB_PASS=$DB_PASS` stay quiet (#430 by @hemanthexe).
