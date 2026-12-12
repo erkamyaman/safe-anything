@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Config: `config.tf-open-ingress` now skips standalone `aws_security_group_rule` resources with
+  `type = "egress"`, whether `type` appears before or after the CIDR. Ingress and untyped rules
+  still report (#369).
+
 - Config: new rule `config.docker-socket-mount` (high, CWE-250) reports a Compose volume whose host
   side is the Docker, containerd or Podman socket (`/var/run/docker.sock`, `/run/docker.sock`,
   `/run/containerd/containerd.sock`, `/run/podman/podman.sock`; short and long form, `:ro` included)

@@ -87,3 +87,7 @@ resource "aws_vpc_security_group_ingress_rule" "conditional" {
   to_port           = 22
   ip_protocol       = "tcp"
 }
+resource "aws_security_group_rule" "all_out" {
+  type        = "egress"
+  cidr_blocks = ["0.0.0.0/0"]
+}

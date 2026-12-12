@@ -590,6 +590,14 @@ static STEP_KEY: LazyLock<Regex> =
 static PUBLIC_ACCESS_OFF: LazyLock<Regex> =
     LazyLock::new(|| rule_regex("config.tf-public-access-block"));
 static OPEN_CIDR: LazyLock<Regex> = LazyLock::new(|| rule_regex("config.tf-open-ingress"));
+static EGRESS_TYPE: LazyLock<Regex> = LazyLock::new(|| {
+    let comment = r"/\*(?:[^*]|\*+[^*/])*\*+/";
+    let gap = format!(r"(?:[ \t]|{comment})*");
+    Regex::new(&format!(
+        r#"(?m)^{gap}(type){gap}={gap}"egress"{gap}(?:\r?$|#|//)"#
+    ))
+    .unwrap()
+});
 static PUBLIC_ACL: LazyLock<Regex> = LazyLock::new(|| rule_regex("config.tf-public-bucket"));
 // The `github` fields an outsider writes.
 static GHA_OUTSIDE: LazyLock<Regex> = LazyLock::new(|| {
@@ -1086,6 +1094,8 @@ pub struct HclWalk {
 struct FileFacts {
     layout: Option<Layout>,
     docker: Option<DockerFacts>,
+    // Header positions of standalone security group rules whose complete type is "egress".
+    egress_rule_headers: Option<HashSet<usize>>,
 }
 
 #[derive(Default)]
@@ -1153,9 +1163,10 @@ impl HclWalk {
         self.walk_to(src, at)
     }
 
-    /// Whether byte `at` (after a `walk_to` that returned true) is inside an `egress` block.
-    fn in_egress(&self, src: &str) -> bool {
-        self.open.iter().any(|&(s, e)| {
+    /// Whether byte `at` (after a `walk_to` that returned true) is inside an `egress` block or
+    /// a standalone security group rule whose `type` is `egress`.
+    fn in_egress(&mut self, src: &str) -> bool {
+        if self.open.iter().any(|&(s, e)| {
             let header = src[s..e].rsplit('}').next().unwrap_or("");
             let mut words = header.split_whitespace().map(|w| w.trim_matches('"'));
             match words.next() {
@@ -1163,7 +1174,16 @@ impl HclWalk {
                 Some("dynamic") => words.next() == Some("egress"),
                 _ => false,
             }
-        })
+        }) {
+            return true;
+        }
+        let Some(&(header_start, _)) = self.open.first() else {
+            return false;
+        };
+        self.facts
+            .egress_rule_headers
+            .get_or_insert_with(|| standalone_egress_headers(src))
+            .contains(&header_start)
     }
 
     /// Reads up to byte `at`; false when `at` is inside a comment, string or heredoc.
@@ -1247,6 +1267,28 @@ impl HclWalk {
         self.over_from = None;
         true
     }
+}
+
+/// Read standalone egress rules once. Matches arrive in source order, so the walk reads the
+/// file only once in total, including when the type follows the CIDR.
+fn standalone_egress_headers(src: &str) -> HashSet<usize> {
+    let mut walk = HclWalk::default();
+    let mut headers = HashSet::new();
+    for cap in EGRESS_TYPE.captures_iter(src) {
+        let type_start = cap.get(1).unwrap().start();
+        let Some(header) = walk.block_at(src, type_start) else {
+            continue;
+        };
+        let header = hcl_header_without_comments(header);
+        let mut words = header.split_whitespace().map(|w| w.trim_matches('"'));
+        if words.next() == Some("resource")
+            && words.next() == Some("aws_security_group_rule")
+            && let Some((header_start, _)) = walk.header
+        {
+            headers.insert(header_start);
+        }
+    }
+    headers
 }
 
 /// Whether the list that opens at `src[open]` holds `cidr` as one of its strings. Strings and
@@ -1472,8 +1514,8 @@ pub fn keep(file: &FileInfo, text: &Text, f: &Finding, hcl: &mut HclWalk) -> boo
                         "0.0.0.0/0"
                     };
                     hcl.in_code(text.src, at)
-                        && !hcl.in_egress(text.src)
                         && hcl_list_has(text.src, start + m.end() - 1, cidr)
+                        && !hcl.in_egress(text.src)
                 }
             })
         }
@@ -2040,6 +2082,36 @@ mod tests {
             (true, true),
             (true, true),
             (false, false),
+            (true, false),
+        ];
+        let mut walk = HclWalk::default();
+        for (&at, want) in offsets.iter().zip(want) {
+            assert_eq!(read(&mut walk, at), want, "{at}");
+        }
+        for (&at, want) in offsets.iter().zip(want).rev() {
+            assert_eq!(read(&mut walk, at), want, "{at}");
+        }
+    }
+
+    #[test]
+    fn hcl_walk_knows_security_group_rule_egress_before_or_after_cidr() {
+        let src = "resource \"aws_security_group_rule\" \"before\" {\n  type = \"egress\"\n  cidr_blocks = [\"0.0.0.0/0\"]\n}\nresource \"aws_security_group_rule\" \"after\" {\n  ipv6_cidr_blocks = [\"::/0\"]\n  type = \"egress\"\n}\nresource \"aws_security_group_rule\" \"ingress\" {\n  type = \"ingress\"\n  cidr_blocks = [\"0.0.0.0/0\"]\n}\nresource \"aws_security_group_rule\" \"untyped\" {\n  cidr_blocks = [\"0.0.0.0/0\"]\n}\nresource \"aws_security_group_rule\" \"commented\" {\n  type = \"egress\" /* direction */\n  cidr_blocks = [\"0.0.0.0/0\"]\n}\nresource \"aws_security_group_rule\" \"starred\" {\n  type = \"egress\" /* allow * outbound */\n  cidr_blocks = [\"0.0.0.0/0\"]\n}\nresource \"aws_security_group_rule\" \"conditional\" {\n  type = \"egress\" /* direction */ == \"egress\" ? \"ingress\" : \"egress\"\n  cidr_blocks = [\"0.0.0.0/0\"]\n}\nresource \"aws_security_group_rule\" \"token_comments\" {\n  /* dir */ type /* a */ = /* b */ \"egress\" /* c */\n  cidr_blocks = [\"0.0.0.0/0\"]\n}\nresource /* direction */ \"aws_security_group_rule\" \"header_comment\" {\n  type = \"egress\"\n  cidr_blocks = [\"0.0.0.0/0\"]\n}\nresource \"aws_security_group_rule\" \"two_comment_conditional\" {\n  type = \"egress\" /* x */ == \"egress\" ? \"ingress\" : \"egress\" /* y */\n  cidr_blocks = [\"0.0.0.0/0\"]\n}\n";
+        let offsets: Vec<usize> = OPEN_CIDR.find_iter(src).map(|m| m.start()).collect();
+        assert_eq!(offsets.len(), 10);
+        let read = |walk: &mut HclWalk, at: usize| {
+            let code = walk.in_code(src, at);
+            (code, code && walk.in_egress(src))
+        };
+        let want = [
+            (true, true),
+            (true, true),
+            (true, false),
+            (true, false),
+            (true, true),
+            (true, true),
+            (true, false),
+            (true, true),
+            (true, true),
             (true, false),
         ];
         let mut walk = HclWalk::default();
