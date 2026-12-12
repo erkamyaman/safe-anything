@@ -5,6 +5,10 @@
 - Config: `config.docker-secret-env` now also reports `ENV` and `ARG` names with `PASSWD`, or with
   `PASS` or `PWD` as the last part, like `DB_PASS`, `MYSQL_ROOT_PASSWD` and `ADMIN_PWD`.
   `PASSENGER_APP_ENV` and a reference like `ENV DB_PASS=$DB_PASS` stay quiet (#430 by @hemanthexe).
+- Agent: `agent.sensitive-file-access` now also reports `~/.vault-token`,
+  `~/.terraform.d/credentials.tfrc.json`, `~/.pgpass` and `~/.cargo/credentials.toml` (and the older
+  `~/.cargo/credentials` name), in the `~`, `$HOME` and `${HOME}` forms. Project-folder paths and
+  `~/.cargo/config.toml` stay quiet (#435 by @ununto).
 - Secrets: `secret.stripe-live-key` now reports a key right after an escaped newline, tab or
   carriage return in a quoted string, like `"billing:\nsk_live_..."` in JSON. The `\n` stays out of the
   reported value (#432 by @hemanthexe).
