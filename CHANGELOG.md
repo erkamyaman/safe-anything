@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Code: `code.eval` now also reports Node.js `global.eval(...)` alongside `window.eval(...)` and
+  `globalThis.eval(...)`.
 - SQL: `code.sql-plaintext-password` now also reports `IDENTIFIED WITH <plugin> BY '...'`, with the plugin
   name quoted or not, like `caching_sha2_password` or `mysql_native_password`. `IDENTIFIED WITH auth_socket`
   and `AS '...'` LDAP names stay quiet (#445 by @jay23606).
