@@ -287,6 +287,22 @@ fn a6_8_large_files_are_judged_in_one_pass() {
 }
 
 #[test]
+fn host_settings_quoted_in_a_long_line_are_judged_in_one_pass() {
+    let yaml = format!(
+        "services:\n  a:\n    command: \"{}\"\n    network_mode: host\n",
+        "{pid: host} ".repeat(30_000)
+    );
+    let start = Instant::now();
+    let found = scan(&[("docker-compose.yml", &yaml)]);
+    assert_eq!(only(&found, "k8s-host-access"), ["docker-compose.yml:4"]);
+    assert!(
+        start.elapsed().as_secs() < 10,
+        "scan took {:?}",
+        start.elapsed()
+    );
+}
+
+#[test]
 fn a6_9_terraform_open_ingress_reads_the_hcl_around_the_key() {
     let tf = concat!(
         "resource \"aws_security_group\" \"a\" {\n",

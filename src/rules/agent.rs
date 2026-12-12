@@ -255,7 +255,7 @@ pub static RULES: &[Rule] = &[
         "agent.bypass-permissions",
         High,
         is_agent_file,
-        r#""defaultMode"\s*:\s*"bypassPermissions"|--dangerously-skip-permissions|--dangerously-bypass-approvals-and-sandbox|sandbox_mode\s*=\s*"danger-full-access"|--yolo\b|--permission-mode(?:\s+|=|\s*\\?["']\s*,\s*\\?["']|\s*\\["']|\\?["']\s+|\s*\\\s+)\\?["']?bypassPermissions\b"#,
+        r#""defaultMode"\s*:\s*"bypassPermissions"|--dangerously-skip-permissions|--dangerously-bypass-approvals-and-sandbox|sandbox_mode\s*=\s*"danger-full-access"|--yolo\b|--approval-mode(?:\s+|=)yolo\b|--permission-mode(?:\s+|=|\s*\\?["']\s*,\s*\\?["']|\s*\\["']|\\?["']\s+|\s*\\\s+)\\?["']?bypassPermissions\b"#,
         None,
         "The agent is set to run every action without asking, so one bad instruction can do anything on this machine.",
         "Use the default or an accept-edits mode and allow specific commands instead of skipping all approvals."
@@ -315,7 +315,7 @@ pub static RULES: &[Rule] = &[
         "agent.sensitive-file-access",
         High,
         is_agent_file,
-        r"(?:~|\$HOME|\$\{HOME\})/\.(?:ssh|config/gh/hosts\.yml|npmrc|pypirc|docker/config\.json)\b|\bid_(?:rsa|ed25519|ecdsa)\b|\.aws/credentials|\.netrc\b|\.git-credentials|/etc/shadow|\bLogin Data\b|security\s+find-(?:generic|internet)-password",
+        r"(?:~|\$HOME|\$\{HOME\})/\.(?:ssh|config/gh/hosts\.yml|config/gcloud/application_default_credentials\.json|npmrc|pypirc|docker/config\.json|kube/config)\b|\bid_(?:rsa|ed25519|ecdsa)\b|\.aws/credentials|\.netrc\b|\.git-credentials|/etc/shadow|\bLogin Data\b|security\s+find-(?:generic|internet)-password",
         None,
         "Agent instructions read credential files such as SSH keys or cloud credentials.",
         "Remove the step; an agent never needs your private keys or credential stores."

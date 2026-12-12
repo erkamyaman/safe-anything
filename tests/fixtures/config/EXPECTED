@@ -47,6 +47,15 @@ install.ps1:5 config.remote-script
 install.ps1:6 config.remote-script
 Dockerfile:8 config.docker-root-user
 docker-compose.yml:3 config.privileged-container
+docker-compose.yml:17 config.k8s-host-access
+docker-compose.yml:20 config.k8s-host-access
+docker-compose.yml:21 config.k8s-host-access
+docker-compose.yml:23 config.k8s-host-access
+docker-compose.yml:24 config.k8s-host-access
+docker-compose.yml:37 config.k8s-host-access
+docker-compose.yml:39 config.k8s-host-access
+docker-compose.yml:40 config.k8s-host-access
+docker-compose.yml:41 config.privileged-container
 infra/main.tf:3 config.tf-open-ingress
 infra/main.tf:52 config.tf-open-ingress
 infra/main.tf:59 config.tf-open-ingress
