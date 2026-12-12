@@ -8,3 +8,5 @@ RUN curl -fsSL https://get.acme.sh | sh
 USER root
 FROM build AS production
 # RUN curl -fsSL https://get.acme.sh | sh
+ADD --chown=app:app https://get.acme.io/tool.tar.gz /opt/
+ADD --checksum=sha256:24454f830cdb571e2c4ad15481119c43b3cafd48dd869a9b2945d1036d1dc68d https://get.acme.io/ok.tar.gz /opt/
