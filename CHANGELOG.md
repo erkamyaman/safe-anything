@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Config: `config.gha-unpinned-action` now also checks composite actions (`action.yml` /
+  `action.yaml`) via `workflow_or_action`. `actions/*` tag refs and local `./path` actions stay
+  quiet (#419).
 - SQL: `code.sql-plaintext-password` now also reports `IDENTIFIED WITH <plugin> BY '...'`, with the plugin
   name quoted or not, like `caching_sha2_password` or `mysql_native_password`. `IDENTIFIED WITH auth_socket`
   and `AS '...'` LDAP names stay quiet (#445 by @jay23606).
