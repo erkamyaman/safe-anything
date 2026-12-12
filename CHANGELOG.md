@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Config: `config.weak-tls-version` now also reports a plain `SSLProtocol all` (or `+all` / `"all"`) in
+  Apache configs, which enables SSLv3, TLSv1 and TLSv1.1 by default. `-all +TLSv1.2 +TLSv1.3` and
+  `all -SSLv3 -TLSv1 -TLSv1.1` stay quiet (#444).
 - SQL: `code.sql-plaintext-password` now also reports `IDENTIFIED WITH <plugin> BY '...'`, with the plugin
   name quoted or not, like `caching_sha2_password` or `mysql_native_password`. `IDENTIFIED WITH auth_socket`
   and `AS '...'` LDAP names stay quiet (#445 by @jay23606).
