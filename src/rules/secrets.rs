@@ -411,13 +411,13 @@ pub static RULES: &[Rule] = &[
     secret!(
         "secret.gitlab-token",
         Critical,
-        r"\b(?:gl(?:pat|dt)-[0-9a-zA-Z_\-]{20,}(?:\.[0-9a-z]{2}\.[0-9a-z]{9})?|glptt-[0-9a-f]{40}\b)",
+        r"\b(?:gl(?:pat|dt|rt)-[0-9a-zA-Z_\-]{20,}(?:\.[0-9a-z]{2}\.[0-9a-z]{9})?|glptt-[0-9a-f]{40}\b)",
         "A GitLab token is written in the file."
     ),
     secret!(
         "secret.slack-token",
         High,
-        r"\b(?:xox[baprs]-[A-Za-z0-9-]{10,}|xapp-\d-[A-Z0-9]+-\d+-[a-z0-9]+)",
+        r"(?:\\[nrt]|\b)(xox[baprs]-[A-Za-z0-9-]{10,}|xapp-\d-[A-Z0-9]+-\d+-[a-z0-9]+)",
         "A Slack token is written in the file."
     ),
     Rule {
@@ -433,7 +433,7 @@ pub static RULES: &[Rule] = &[
     secret!(
         "secret.discord-webhook",
         High,
-        r"https://(?:discord|discordapp)\.com/api/webhooks/([0-9]{17,20}/[A-Za-z0-9_\-]{60,})",
+        r"https://(?:(?:ptb|canary)\.)?(?:discord|discordapp)\.com/api/(?:v[0-9]+/)?webhooks/([0-9]{17,20}/[A-Za-z0-9_\-]{60,})",
         "A Discord webhook URL is written in the file."
     ),
     secret!(
@@ -1326,6 +1326,33 @@ mod tests {
                 .concat(),
                 ["sk", "_live_", "short123"].concat(),
                 // A Stripe key has no fixed length, so it has no too-long form to reject.
+                "",
+            ),
+            (
+                "secret.slack-token",
+                [
+                    "xo",
+                    "xb-",
+                    "123456789012-",
+                    "1234567890123-",
+                    concat!("Q7mZ2xK9", "pL4vR8tN3wB6"),
+                ]
+                .concat(),
+                ["xo", "xb-", "short"].concat(),
+                // A Slack token has no fixed length, so it has no too-long form to reject.
+                "",
+            ),
+            (
+                "secret.slack-token",
+                [
+                    "xa",
+                    "pp-1-",
+                    "A0123456789-",
+                    "1234567890123-",
+                    &"a1b2c3d4e5".repeat(3),
+                ]
+                .concat(),
+                ["xa", "pp-1-", "short"].concat(),
                 "",
             ),
             (

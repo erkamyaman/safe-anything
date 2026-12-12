@@ -32,6 +32,7 @@ pub fn fake(name: &str) -> String {
         "github" => ["gh", "p_", &body(36, MIXED)].concat(),
         "gitlab" => ["gl", "pat-", &body(20, MIXED)].concat(),
         "gitlab-deploy" => ["gl", "dt-", &body(20, MIXED)].concat(),
+        "gitlab-runner" => ["gl", "rt-", &body(20, MIXED)].concat(),
         "gitlab-trigger" => ["gl", "ptt-", &body(40, HEX)].concat(),
         "gitlab-trigger-upper" => ["gl", "ptt-", &body(40, HEX).to_uppercase()].concat(),
         "github-pat" => ["github", "_pat_", &body(82, MIXED)].concat(),
@@ -122,6 +123,26 @@ pub fn fake(name: &str) -> String {
         "discord-webhook" => [
             "https://disc",
             "ord.com/api/webhooks/",
+            "1234567890",
+            "12345678/",
+            &body(34, MIXED),
+            "-",
+            &body(33, MIXED),
+        ]
+        .concat(),
+        "discord-webhook-ptb" => [
+            "https://ptb.disc",
+            "ord.com/api/webhooks/",
+            "1234567890",
+            "12345678/",
+            &body(34, MIXED),
+            "-",
+            &body(33, MIXED),
+        ]
+        .concat(),
+        "discord-webhook-v10" => [
+            "https://disc",
+            "ord.com/api/v10/webhooks/",
             "1234567890",
             "12345678/",
             &body(34, MIXED),

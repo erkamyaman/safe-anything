@@ -5,6 +5,15 @@
 - SQL: `code.sql-plaintext-password` now also reports `IDENTIFIED WITH <plugin> BY '...'`, with the plugin
   name quoted or not, like `caching_sha2_password` or `mysql_native_password`. `IDENTIFIED WITH auth_socket`
   and `AS '...'` LDAP names stay quiet (#445).
+- Secrets: `secret.discord-webhook` now also reports webhook URLs from the PTB and Canary clients
+  (`ptb.discord.com`, `canary.discord.com`) and the versioned API path (`/api/v10/webhooks/`). The
+  id and token are masked the same way, and a short look-alike stays quiet (#414 by @MentalOfCrow).
+- Secrets: `secret.gitlab-token` now also reports GitLab runner authentication tokens (`glrt-`), the
+  token a runner registered with the GitLab 16 flow keeps in its `config.toml`. A short value like
+  `glrt-short` stays quiet (#413 by @MentalOfCrow).
+- Secrets: `secret.slack-token` now reports a token right after an escaped newline, tab or carriage
+  return in a quoted string, like `"alerts:\nxoxb-..."` in JSON. The `\n` stays out of the reported
+  value, and `xoxb-short` stays quiet (#442 by @hemanthexe).
 - Config: `config.docker-secret-env` now also reports `ENV` and `ARG` names with `PASSWD`, or with
   `PASS` or `PWD` as the last part, like `DB_PASS`, `MYSQL_ROOT_PASSWD` and `ADMIN_PWD`.
   `PASSENGER_APP_ENV` and a reference like `ENV DB_PASS=$DB_PASS` stay quiet (#430 by @hemanthexe).
