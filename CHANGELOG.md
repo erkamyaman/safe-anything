@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Config: `config.docker-root-user` now also reports `USER root` / `USER 0` lines with a trailing
+  `#` comment (e.g. `USER root # for apt`).
 - SQL: `code.sql-plaintext-password` now also reports `IDENTIFIED WITH <plugin> BY '...'`, with the plugin
   name quoted or not, like `caching_sha2_password` or `mysql_native_password`. `IDENTIFIED WITH auth_socket`
   and `AS '...'` LDAP names stay quiet (#445 by @jay23606).
