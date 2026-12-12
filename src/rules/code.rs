@@ -367,6 +367,19 @@ pub static RULES: &[Rule] = &[
     rule!(
         "code.xss-reflected",
         Medium,
+        js,
+        // Express: `res.send`, `res.write` or `res.end` (also on `response`, and after a call like
+        // `.status(200)`) with a template literal that has a `${req.query|params|body...}` hole,
+        // or a string joined to one with `+`. The request value has to open the hole or follow
+        // the `+`, so `${escapeHtml(req.query.q)}` and `+ escape(req.query.q) +` stay quiet.
+        r#"\b(?:res|response)\s*\.\s*(?:\w+\s*\([^()\n]*\)\s*\.\s*)*(?:send|write|end)\s*\(\s*(?:`(?:[^`\\]|\\.)*?\$\{\s*(?:req|request)\s*\.\s*(?:query|params|body)\b|(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")\s*\+\s*(?:(?:[^;\n,'"()]|'[^'\n]*'|"[^"\n]*"|\([^()\n]*\))*?\+\s*)?(?:req|request)\s*\.\s*(?:query|params|body)\b)"#,
+        None,
+        "Request input is sent in the page without escaping (reflected XSS).",
+        "Render the page with a template engine that escapes output, or escape the value before sending it."
+    ),
+    rule!(
+        "code.xss-reflected",
+        Medium,
         java,
         r"\b[A-Za-z_$][\w$]*\s*\.\s*getWriter\s*\(\s*\)\s*\.\s*(?:print|println|printf|format|write|append)\s*\(|\b[a-z_$][\w$]*\s*\.\s*(?:print|println|printf|format|write|append)\s*\(",
         None,

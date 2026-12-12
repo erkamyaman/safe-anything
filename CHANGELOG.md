@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Code: `code.xss-reflected` now covers Express: `res.send`, `res.write` and `res.end` (also on
+  `response`, and after a call like `.status(200)`) with a template literal that has a
+  `${req.query...}`, `${req.params...}` or `${req.body...}` hole, or a string joined to one with `+`.
+  A value wrapped in an escape call, like `${escapeHtml(req.query.q)}`, and `res.json(...)` stay
+  quiet (#372).
 - Secrets: `secret.url-credentials` now reports a connection string with a password and no user
   name, the form Redis uses (`redis://:<password>@host:6379`, `rediss://...`). It needed at
   least one character before the `:`. `localhost` and `<password>` placeholders stay quiet
