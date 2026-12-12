@@ -286,6 +286,20 @@ fn list_rules_rejects_report_output_flags() {
 }
 
 #[test]
+fn list_rules_respects_severity_in_json() {
+    let (_, out) = run(&["--list-rules", "--json", "--severity", "high"]);
+    let rules: serde_json::Value = serde_json::from_str(&out).expect("valid JSON");
+    let rules = rules.as_array().unwrap();
+
+    assert!(!rules.is_empty());
+    assert!(
+        rules
+            .iter()
+            .all(|rule| matches!(rule["severity"].as_str(), Some("high" | "critical")))
+    );
+}
+
+#[test]
 fn sarif_file_written_by_the_same_run_as_the_report() {
     let tmp = common::TempDir::new("sarif-file");
     let dir = tmp.path();

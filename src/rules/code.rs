@@ -954,6 +954,31 @@ pub static RULES: &[Rule] = &[
         "CORS allows every origin. Fine for public data; risky for anything behind a login.",
         "List the origins that may call the API instead of *."
     ),
+    // The same wildcard set through CORS middleware. Only an `origin` setting counts: a `*` in
+    // `allow_methods` or `allow_headers` is about something else.
+    rule!(
+        "code.cors-wildcard",
+        Low,
+        js,
+        // Express `cors({ origin: "*" })`, Socket.IO `cors: { origin: "*" }` or an options object
+        // named `corsOptions`. `[^}]*?` stays inside the object, across lines.
+        r#"\bcors\w*['"]?\s*[:=(]\s*\{[^}]*?['"]?\borigin['"]?\s*:\s*['"]\*['"]"#,
+        None,
+        "CORS allows every origin. Fine for public data; risky for anything behind a login.",
+        "List the origins that may call the API instead of *."
+    ),
+    rule!(
+        "code.cors-wildcard",
+        Low,
+        py,
+        // FastAPI / Starlette `allow_origins=["*"]` (the `*` may sit anywhere in the list),
+        // Flask-CORS `CORS(app, origins="*")` or `resources={r"/api/*": {"origins": "*"}}`, and
+        // django-cors-headers' `CORS_ALLOW_ALL_ORIGINS = True` with its older name.
+        r#"\ballow_origins\s*=\s*\[[^\]]*['"]\*['"]|\bCORS\s*\((?:[^()'"]|'[^'\n]*'|"[^"\n]*"|\([^()\n]*\))*?['"]?\borigins['"]?\s*[:=]\s*(?:['"]\*['"]|\[[^\]]*['"]\*['"])|\bCORS_(?:ALLOW_ALL_ORIGINS|ORIGIN_ALLOW_ALL)\s*=\s*True\b"#,
+        None,
+        "CORS allows every origin. Fine for public data; risky for anything behind a login.",
+        "List the origins that may call the API instead of *."
+    ),
     rule!(
         "code.insecure-random",
         Medium,
@@ -1012,7 +1037,34 @@ pub static RULES: &[Rule] = &[
         "code.template-injection",
         High,
         py,
-        r"\brender_template_string\s*\(\s*request\.|\bTemplate\s*\(\s*request\.",
+        // The template text itself must hold request input: as the whole first argument, or as a
+        // string that is f-interpolated, joined with `+`, %-formatted or `.format()`ed with it.
+        // A fixed template with the input passed as a variable has a plain string first, then a
+        // comma, so it stays quiet.
+        r#"\b(?:render_template_string|Template|from_string)\s*\(\s*(?:request\.|f(?:"[^"\n]*\{\s*request\.|'[^'\n]*\{\s*request\.)|(?:"[^"\n]*"|'[^'\n]*')\s*(?:\+\s*(?:[^,)\n]*?\+\s*)?request\.|%\s*(?:request\.|\((?:[^()\n]|\([^()\n]*\))*?\brequest\.)|\.\s*format\s*\([^)\n]*\brequest\.))"#,
+        None,
+        "A template is built from request input, so users can run code in the template engine (SSTI).",
+        "Render fixed template files and pass user input only as variables."
+    ),
+    rule!(
+        "code.template-injection",
+        High,
+        js,
+        // `ejs`, `pug`, Handlebars, lodash, Nunjucks and Mustache compile the first argument as a
+        // template. Request input has to be that argument, or inside a template literal or a
+        // string joined with `+`; the same input passed as data in a second argument stays quiet.
+        r#"\b(?:ejs\s*\.\s*(?:render|compile)|pug\s*\.\s*(?:render|compile)|(?i:handlebars)\s*\.\s*compile|(?:_|lodash)\s*\.\s*template|nunjucks\s*\.\s*renderString|Mustache\s*\.\s*render)\s*\(\s*(?:(?:req|request)\s*\.\s*(?:query|params|body)\b|`(?:[^`\\]|\\.)*?\$\{\s*(?:req|request)\s*\.\s*(?:query|params|body)\b|(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")\s*\+\s*(?:(?:[^;\n,'"()]|'[^'\n]*'|"[^"\n]*"|\([^()\n]*\))*?\+\s*)?(?:req|request)\s*\.\s*(?:query|params|body)\b)"#,
+        None,
+        "A template is built from request input, so users can run code in the template engine (SSTI).",
+        "Render fixed template files and pass user input only as variables."
+    ),
+    rule!(
+        "code.template-injection",
+        High,
+        rb,
+        // `ERB.new(params[...])` and `render inline: params[...]`, or a double-quoted string with
+        // a `#{params...}` hole. `render inline: "...<%= name %>", locals: {...}` stays quiet.
+        r#"\bERB\s*\.\s*new\s*\(\s*(?:params\b|"(?:[^"\\\n]|\\.)*?#\{\s*params\b)|\brender\s*\(?\s*inline\s*:\s*(?:params\b|"(?:[^"\\\n]|\\.)*?#\{\s*params\b)"#,
         None,
         "A template is built from request input, so users can run code in the template engine (SSTI).",
         "Render fixed template files and pass user input only as variables."

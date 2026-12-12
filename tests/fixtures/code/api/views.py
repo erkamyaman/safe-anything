@@ -75,3 +75,12 @@ print('a\'b'); exec(code)
 s = "a\"exec("
 jwt.decode(token, key, algorithms=["HS256", "none"])
 jwt.decode(token, key, algorithms=["HS256", "RS256"])
+app.add_middleware(CORSMiddleware, allow_origins=["https://a.test", "*"], allow_methods=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=["https://app.example.com"], allow_methods=["*"], allow_headers=["*"])
+CORS(app, resources={r"/api/*": {"origins": "*"}})
+CORS(app, origins="https://app.example.com")
+CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOW_ALL_ORIGINS = False
+CORS(app, resources={r"/api/(.*)": {"origins": "*"}})
+CORS(create_app(), origins="*")
+CORS(create_app(), origins="https://app.example.com")
