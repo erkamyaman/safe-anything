@@ -13,6 +13,7 @@
 .github/workflows/ci.yml:25 config.remote-script
 Dockerfile:1 config.docker-unpinned-image
 Dockerfile:3 config.docker-unpinned-image
+Dockerfile:11 config.docker-unpinned-image
 Dockerfile:4 config.docker-secret-env
 Dockerfile:6 config.docker-add-url
 Dockerfile:7 config.remote-script
