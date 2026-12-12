@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Config: `config.docker-unpinned-image` now reads a registry host with a port as part of the
+  image name, so `FROM localhost:5000/app` and `FROM registry.example.com:5000/team/base:latest` are
+  reported. A tag or digest after the port, like `host:5000/app:1.4`, still counts as pinned (#416).
 - Dependencies: an OSV advisory's `GIT` ranges are no longer read for the fixed version. A
   commit hash such as `2a1b3c4d...` could be named as the version to upgrade to, or win over a
   real release like `2.0.0` (#385 by @qinghuanandejiangshi).
