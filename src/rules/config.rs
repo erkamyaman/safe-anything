@@ -493,7 +493,7 @@ pub static RULES: &[Rule] = &[
         "config.tf-open-ingress",
         Medium,
         terraform,
-        r"\b(?:ipv6_)?cidr_blocks\s*=\s*\[",
+        r#"\b(?:(?:ipv6_)?cidr_blocks\s*=\s*\[|cidr_ipv[46]\s*=\s*")"#,
         None,
         "A network rule is open to the whole internet.",
         "Limit the CIDR to known addresses, especially for SSH, RDP and databases. Ignore for public web ports or egress."
@@ -1271,6 +1271,94 @@ fn hcl_list_has(src: &str, open: usize, cidr: &str) -> bool {
     false
 }
 
+/// Whether the string that opens at `src[open]` is exactly `want`. The string is read as
+/// HCL reads it, so a template or a longer address does not count.
+fn hcl_string_is(src: &str, open: usize, want: &str) -> bool {
+    let b = src.as_bytes();
+    let end = hcl_string_end(b, open);
+    b.get(end) == Some(&b'"') && &src[open + 1..end] == want
+}
+
+/// Whether the string that opens at `src[open]` ends its attribute
+/// expression: only whitespace and comments follow it on the line, so
+/// `"0.0.0.0/0" == var.cidr ? "10.0.0.0/8" : var.cidr` does not count. A
+/// trailing comment, or the block closing on the same line, still ends it.
+fn hcl_string_ends_expr(src: &str, open: usize) -> bool {
+    let b = src.as_bytes();
+    let end = hcl_string_end(b, open);
+    if b.get(end) != Some(&b'"') {
+        return false;
+    }
+    let mut j = end + 1;
+    while j < b.len() {
+        match b[j] {
+            b' ' | b'\t' | b'\r' => j += 1,
+            b'\n' | b'}' => return true,
+            b'#' => return true,
+            b'/' if b.get(j + 1) == Some(&b'/') => return true,
+            b'/' if b.get(j + 1) == Some(&b'*') => {
+                j = src[j + 2..].find("*/").map_or(b.len(), |n| j + 2 + n + 2);
+            }
+            _ => return false,
+        }
+    }
+    true
+}
+
+/// A copy of an HCL block header with comments outside quoted labels
+/// replaced by spaces, so `resource /* note */ "aws_..." "ssh"` still reads
+/// as `resource` then the resource type. A `#` or `//` comment runs to the
+/// end of the line and a `/* */` comment to its close; comment-looking text
+/// inside a quoted label is left alone.
+fn hcl_header_without_comments(header: &str) -> String {
+    let b = header.as_bytes();
+    let mut out = b.to_vec();
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'"' => {
+                i += 1;
+                while i < b.len() && b[i] != b'"' {
+                    if b[i] == b'\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                i += 1;
+            }
+            b'#' => {
+                while i < b.len() && b[i] != b'\n' {
+                    out[i] = b' ';
+                    i += 1;
+                }
+            }
+            b'/' if b.get(i + 1) == Some(&b'/') => {
+                while i < b.len() && b[i] != b'\n' {
+                    out[i] = b' ';
+                    i += 1;
+                }
+            }
+            b'/' if b.get(i + 1) == Some(&b'*') => {
+                let close = header[i + 2..]
+                    .find("*/")
+                    .map_or(b.len(), |n| i + 2 + n + 2);
+                out[i..close].fill(b' ');
+                i = close;
+            }
+            _ => i += 1,
+        }
+    }
+    // Comments start and end on ASCII bytes, so every character blanked is
+    // blanked whole and the copy stays valid UTF-8.
+    String::from_utf8(out).expect("blanking comment bytes keeps UTF-8 valid")
+}
+
+fn is_vpc_ingress_rule(header: &str) -> bool {
+    let header = hcl_header_without_comments(header);
+    let mut words = header.split_whitespace().map(|w| w.trim_matches('"'));
+    words.next() == Some("resource") && words.next() == Some("aws_vpc_security_group_ingress_rule")
+}
+
 fn is_public_access_block(header: &str) -> bool {
     let mut words = header.split_whitespace().map(|w| w.trim_matches('"'));
     words.next() == Some("resource")
@@ -1347,14 +1435,32 @@ pub fn keep(file: &FileInfo, text: &Text, f: &Finding, hcl: &mut HclWalk) -> boo
             let line = text.line(f.line);
             let start = text.line_start(f.line);
             OPEN_CIDR.find_iter(line).any(|m| {
-                let cidr = if m.as_str().starts_with("ipv6_") {
-                    "::/0"
+                let at = start + m.start();
+                if m.as_str().starts_with("cidr_ipv") {
+                    // The standalone `aws_vpc_security_group_ingress_rule` takes one
+                    // address as a plain string, where the older forms take a list.
+                    // Its egress twin takes the same attributes, so the resource
+                    // itself has to say ingress.
+                    let cidr = if m.as_str().starts_with("cidr_ipv6") {
+                        "::/0"
+                    } else {
+                        "0.0.0.0/0"
+                    };
+                    let open = start + m.end() - 1;
+                    hcl.in_code(text.src, at)
+                        && hcl_string_is(text.src, open, cidr)
+                        && hcl_string_ends_expr(text.src, open)
+                        && hcl.block_at(text.src, at).is_some_and(is_vpc_ingress_rule)
                 } else {
-                    "0.0.0.0/0"
-                };
-                hcl.in_code(text.src, start + m.start())
-                    && !hcl.in_egress(text.src)
-                    && hcl_list_has(text.src, start + m.end() - 1, cidr)
+                    let cidr = if m.as_str().starts_with("ipv6_") {
+                        "::/0"
+                    } else {
+                        "0.0.0.0/0"
+                    };
+                    hcl.in_code(text.src, at)
+                        && !hcl.in_egress(text.src)
+                        && hcl_list_has(text.src, start + m.end() - 1, cidr)
+                }
             })
         }
         "config.tf-public-bucket" => {
@@ -1790,6 +1896,119 @@ mod tests {
         ] {
             let open = src.find('[').unwrap();
             assert_eq!(hcl_list_has(src, open, "0.0.0.0/0"), want, "{src}");
+        }
+    }
+
+    #[test]
+    fn hcl_string_reads_one_plain_address() {
+        for (src, want) in [
+            (r#"x = "0.0.0.0/0""#, true),
+            (r#"x = "0.0.0.0/0" # open"#, true),
+            (r#"x = "0.0.0.0/0x""#, false),
+            (r#"x = "10.0.0.0/8""#, false),
+            (r#"x = "${var.a}/0""#, false),
+            ("x = \"0.0.0.0/0", false),
+        ] {
+            let open = src.find('"').unwrap();
+            assert_eq!(hcl_string_is(src, open, "0.0.0.0/0"), want, "{src}");
+        }
+    }
+
+    #[test]
+    fn tf_open_ingress_standalone_edge_cases() {
+        // A comment inside the resource header must not hide the ingress rule,
+        // and an open string that is only one operand of a conditional must not
+        // count as an open rule.
+        for (src, want) in [
+            (
+                "resource \"aws_vpc_security_group_ingress_rule\" \"ssh\" {\n  cidr_ipv4 = \"0.0.0.0/0\"\n}\n",
+                1,
+            ),
+            (
+                "resource /* note */ \"aws_vpc_security_group_ingress_rule\" \"ssh\" {\n  cidr_ipv4 = \"0.0.0.0/0\"\n}\n",
+                1,
+            ),
+            (
+                "resource \"aws_vpc_security_group_ingress_rule\" \"ssh\" {\n  cidr_ipv4 = \"0.0.0.0/0\" # open\n}\n",
+                1,
+            ),
+            (
+                "resource \"aws_vpc_security_group_ingress_rule\" \"ssh\" {\n  cidr_ipv4 = \"0.0.0.0/0\" == var.cidr ? \"10.0.0.0/8\" : var.cidr\n}\n",
+                0,
+            ),
+            (
+                "resource \"aws_vpc_security_group_ingress_rule\" \"ssh\" {\n  cidr_ipv6 = \"::/0\" == var.cidr ? \"2001:db8::/32\" : var.cidr\n}\n",
+                0,
+            ),
+        ] {
+            let found = crate::rules::check(&FileInfo::new("main.tf"), src, true)
+                .into_iter()
+                .filter(|f| f.rule == "config.tf-open-ingress")
+                .count();
+            assert_eq!(found, want, "{src}");
+        }
+    }
+
+    #[test]
+    fn hcl_header_skips_comments_outside_quoted_labels() {
+        for (header, want) in [
+            (
+                "resource \"aws_vpc_security_group_ingress_rule\" \"ssh\"",
+                true,
+            ),
+            (
+                "resource /* note */ \"aws_vpc_security_group_ingress_rule\" \"ssh\"",
+                true,
+            ),
+            (
+                "resource /* a \"quoted\" note */ \"aws_vpc_security_group_ingress_rule\" \"ssh\"",
+                true,
+            ),
+            (
+                "resource /* multi\nline */ \"aws_vpc_security_group_ingress_rule\" \"ssh\"",
+                true,
+            ),
+            (
+                "resource \"aws_vpc_security_group_ingress_rule\" \"a/*b\"",
+                true,
+            ),
+            (
+                "resource \"aws_vpc_security_group_ingress_rule\" \"a\\\"/*b\"",
+                true,
+            ),
+            (
+                "resource \"aws_vpc_security_group_egress_rule\" \"all_out\"",
+                false,
+            ),
+            (
+                "resource /* aws_vpc_security_group_ingress_rule */ \"x\" \"y\"",
+                false,
+            ),
+        ] {
+            assert_eq!(is_vpc_ingress_rule(header), want, "{header}");
+        }
+    }
+
+    #[test]
+    fn hcl_string_must_end_its_attribute_expression() {
+        for (src, want) in [
+            (r#"x = "0.0.0.0/0""#, true),
+            (r#"x = "0.0.0.0/0" # open"#, true),
+            (r#"x = "0.0.0.0/0" // open"#, true),
+            (r#"x = "0.0.0.0/0" /* open */"#, true),
+            (r#"x = "0.0.0.0/0" /* open */ # tail"#, true),
+            (r#"x = "0.0.0.0/0" }"#, true),
+            (
+                r#"x = "0.0.0.0/0" == var.cidr ? "10.0.0.0/8" : var.cidr"#,
+                false,
+            ),
+            (r#"x = "0.0.0.0/0" == var.cidr"#, false),
+            (r#"x = "0.0.0.0/0" /* c */ == var.cidr"#, false),
+            (r#"x = "0.0.0.0/0" "extra""#, false),
+            ("x = \"0.0.0.0/0", false),
+        ] {
+            let open = src.find('"').unwrap();
+            assert_eq!(hcl_string_ends_expr(src, open), want, "{src}");
         }
     }
 

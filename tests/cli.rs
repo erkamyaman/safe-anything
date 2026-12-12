@@ -77,10 +77,10 @@ fn severity_filter_keeps_exactly_the_findings_at_or_above_it() {
     let all = findings(&[&fixture("config"), "--offline", "--json"]);
     assert_eq!(
         LEVELS.map(|l| count_at(&all, l)),
-        [4, 57, 81, 0],
+        [4, 60, 81, 0],
         "findings per level in the config fixture"
     );
-    assert_eq!(all.len(), 142);
+    assert_eq!(all.len(), 145);
     let code = findings(&[&fixture("code"), "--offline", "--json"]);
     assert!(
         count_at(&code, "critical") > 0,
@@ -122,7 +122,7 @@ fn severity_filter_keeps_exactly_the_findings_at_or_above_it() {
             count_at(&medium, "high"),
             medium.len()
         ),
-        (57, 81, 138)
+        (60, 81, 141)
     );
     let critical = findings(&[
         &fixture("config"),
@@ -283,6 +283,20 @@ fn list_rules_rejects_report_output_flags() {
         assert!(error.contains("cannot be used with"), "{args:?}: {error}");
     }
     assert!(!file.exists(), "--list-rules wrote {}", file.display());
+}
+
+#[test]
+fn list_rules_respects_severity_in_json() {
+    let (_, out) = run(&["--list-rules", "--json", "--severity", "high"]);
+    let rules: serde_json::Value = serde_json::from_str(&out).expect("valid JSON");
+    let rules = rules.as_array().unwrap();
+
+    assert!(!rules.is_empty());
+    assert!(
+        rules
+            .iter()
+            .all(|rule| matches!(rule["severity"].as_str(), Some("high" | "critical")))
+    );
 }
 
 #[test]
