@@ -570,8 +570,8 @@ mod tests {
         let leaf = dir.join("generated/sub/secret.js");
         std::fs::write(&leaf, "const x = 1;\n").unwrap();
 
-        let extra = ExtraIgnore::default();
-        assert!(extra.ignores(&leaf, 3, false));
+        let extra = IgnoreFiles::new(IGNORE_FILE);
+        assert!(extra.any_ignores(&leaf, 3, false));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
