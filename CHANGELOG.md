@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Agent: `agent.bypass-permissions` now also reports Gemini CLI's `--approval-mode yolo` and
+  `--approval-mode=yolo`, not just `--yolo`. `--approval-mode=auto_edit` and `default` stay quiet.
 - Agent: `agent.sensitive-file-access` now also matches `$HOME/` and `${HOME}/` forms of the
   home-directory credential paths (`~/.ssh`, `~/.config/gh/hosts.yml`, `~/.npmrc`, `~/.pypirc` and
   `~/.docker/config.json`), and keeps forbidding instructions naming `$HOME` / `${HOME}` quiet.
