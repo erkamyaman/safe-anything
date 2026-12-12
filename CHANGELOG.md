@@ -4,9 +4,8 @@
 
 - Config: `config.nginx-autoindex` now also reports `autoindex on;` that follows a `{` or a `;`
   on the same line, as in `location /files { autoindex on; }`. A commented-out
-  `# location / { autoindex on; }`, `fancy_autoindex on;` and `autoindex off;` stay quiet
-  (#418).
-
+  `# location / { autoindex on; }`, `fancy_autoindex on;`, `autoindex off;` and a `{` or `;`
+  inside a quoted value stay quiet (#418 by @xclynhyc-oss).
 - Config: `config.docker-add-url` now reports `ADD` with flags before the URL, like
   `ADD --chown=app:app https://...`. `ADD --checksum=... https://...` stays quiet, and the fix
   text names it as an option (#417 by @JuanMCanchala).
