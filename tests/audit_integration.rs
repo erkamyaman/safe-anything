@@ -373,3 +373,28 @@ fn a_long_line_with_many_secrets_is_fingerprinted_in_linear_time() {
         started.elapsed()
     );
 }
+
+#[test]
+fn a_long_line_of_urls_with_no_user_name_is_scanned_in_linear_time() {
+    // Such a URL ends before the next `://` and the scan looks again from just after its start,
+    // so a real URL after the placeholders is reported without the line being read once per URL.
+    let dir = TempDir::new();
+    let mut line = String::from("CACHES = \"");
+    for i in 0..16000 {
+        line.push_str(&format!("redis://:<password{i}>@cache{i}.acme-prod.io|"));
+    }
+    line.push_str(&format!(
+        "redis://admin:{}@cache.acme-prod.io:6379\"\n",
+        "Zq7xK9wRt4vB"
+    ));
+    dir.write("cache.py", &line);
+    let started = std::time::Instant::now();
+    let out = run(dir.path(), &["--fail-on", "never"]);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(text(&out.stdout).contains("secret.url-credentials"));
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(5),
+        "{:?}",
+        started.elapsed()
+    );
+}

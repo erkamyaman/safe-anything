@@ -74,7 +74,7 @@ pub static RULES: &[Rule] = &[
         High,
         manifest,
         r#"<provider\b[^>]*android:exported\s*=\s*["']true["'][^>]*>"#,
-        Some(r"android:(?:read|write)?[Pp]ermission"),
+        Some(r"android:(?:[Pp]ermission|[Rr]ead[Pp]ermission)"),
         "A content provider is exported with no permission, so any app on the device can read its data.",
         "Set android:exported=\"false\", or protect it with android:permission."
     ),
@@ -109,7 +109,7 @@ pub static RULES: &[Rule] = &[
         "mobile.ios-ats-disabled",
         High,
         plist,
-        r"<key>(?:NSAllowsArbitraryLoads(?:InWebContent|ForMedia)?|NSExceptionAllowsInsecureHTTPLoads)</key>\s*(?:<true\s*/>|<true>\s*</true>)",
+        r"<key>(?:NSAllowsArbitraryLoads(?:InWebContent|ForMedia)?|NS(?:Temporary)?ExceptionAllowsInsecureHTTPLoads)</key>\s*(?:<true\s*/>|<true>\s*</true>)",
         None,
         "App Transport Security is off, so the app may load anything over plain HTTP.",
         "Remove NSAllowsArbitraryLoads and add narrow exceptions per domain if needed."
@@ -118,7 +118,7 @@ pub static RULES: &[Rule] = &[
         "mobile.insecure-storage",
         Medium,
         app_code,
-        r#"UserDefaults[^\n]*\.set\((?:"([^"\n]{2,})")?[^\n]*forKey:\s*"[^"]*(?i:token|password|secret|jwt|session|pin)|(?i:prefs|preferences)\.set(?:String)?\(\s*['"][^'"]*(?i:token|password|secret|jwt|pin)(?:[^'"\n]*['"]\s*,\s*['"]([^'"\n]{2,})['"])?|(?:\.edit\(\)|\.edit\s*\{|\beditor\b)[^\n]*\bputString\(\s*"[^"]*(?i:token|password|secret|jwt)(?:[^"\n]*"\s*,\s*"([^"\n]{2,})")?|(?:AsyncStorage|localStorage|sessionStorage)\.setItem\(\s*['"][^'"]*(?i:token|password|secret|jwt|session)(?:[^'"\n]*['"]\s*,\s*['"]([^'"\n]{2,})['"])?"#,
+        r#"UserDefaults[^\n]*\.set(?:Value)?\((?:"([^"\n]{2,})")?[^\n]*forKey:\s*"[^"]*(?i:token|password|secret|jwt|session|pin)|(?i:prefs|preferences)\.set(?:String)?\(\s*['"][^'"]*(?i:token|password|secret|jwt|pin)(?:[^'"\n]*['"]\s*,\s*['"]([^'"\n]{2,})['"])?|(?:\.edit\(\)|\.edit\s*\{|\beditor\b)[^\n]*\bputString\(\s*"[^"]*(?i:token|password|secret|jwt)(?:[^"\n]*"\s*,\s*"([^"\n]{2,})")?|(?:AsyncStorage|localStorage|sessionStorage)\.setItem\(\s*['"][^'"]*(?i:token|password|secret|jwt|session)(?:[^'"\n]*['"]\s*,\s*['"]([^'"\n]{2,})['"])?"#,
         None,
         "A token or password is saved in plain storage that other code, backups or XSS can read.",
         "Use the Keychain (iOS), EncryptedSharedPreferences/Keystore (Android), flutter_secure_storage, or an httpOnly cookie on the web."

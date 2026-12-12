@@ -382,7 +382,10 @@ fn main() -> ExitCode {
         };
     }
     if cli.list_rules {
-        let rules = safe_anything::rules();
+        let rules: Vec<_> = safe_anything::rules()
+            .into_iter()
+            .filter(|rule| rule.severity >= cli.severity)
+            .collect();
         let mut text = String::new();
         if cli.json {
             text = serde_json::to_string_pretty(&rules).unwrap() + "\n";
