@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Secrets: `secret.aws-access-key`, `secret.github-token` and `secret.openai-key` now report
+  keys and tokens written right after an escaped newline, tab or carriage return in JSON and
+  other quoted strings, like the other provider-token rules already do (#400, #401, #402).
 - CLI: `--list-rules --severity` now lists only rules at or above the requested severity, in both
   the text table and JSON output.
 - Mobile: `mobile.android-exported-provider` now reports a provider whose only permission is

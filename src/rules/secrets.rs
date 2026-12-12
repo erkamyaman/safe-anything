@@ -299,6 +299,9 @@ pub fn plausible(id: &str, value: Option<&str>, after: &str) -> bool {
         | "secret.flyio-token" => {
             !after.starts_with(|c: char| c.is_ascii_alphanumeric() || "_-".contains(c))
         }
+        "secret.github-token" => {
+            !after.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
+        }
         "secret.terraform-token" => {
             !after.starts_with(|c: char| c.is_ascii_alphanumeric() || "_-=".contains(c))
         }
@@ -386,7 +389,7 @@ pub static RULES: &[Rule] = &[
     secret!(
         "secret.aws-access-key",
         Critical,
-        r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b",
+        r"(?:\\[nrt]|\b)((?:AKIA|ASIA)[0-9A-Z]{16})\b",
         "An AWS access key id is written in the file."
     ),
     Rule {
@@ -402,7 +405,7 @@ pub static RULES: &[Rule] = &[
     secret!(
         "secret.github-token",
         Critical,
-        r"\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})",
+        r"(?:\\[nrt]|\b)(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})",
         "A GitHub token is written in the file."
     ),
     secret!(
@@ -496,7 +499,7 @@ pub static RULES: &[Rule] = &[
     secret!(
         "secret.openai-key",
         Critical,
-        r"\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_\-]{32,}|\bsk-[A-Za-z0-9]{48}\b",
+        r"(?:\\[nrt]|\b)(sk-(?:proj|svcacct|admin)-[A-Za-z0-9_\-]{32,}|sk-[A-Za-z0-9]{48}\b)",
         "An OpenAI API key is written in the file."
     ),
     secret!(
@@ -1339,6 +1342,34 @@ mod tests {
                 "secret.digitalocean-token",
                 ["do", "p_v1_", &"a3f91c07d5e284b6".repeat(4)].concat(),
                 ["do", "p_v1_", "0123abcd"].concat(),
+                "a",
+            ),
+            (
+                "secret.aws-access-key",
+                ["AK", "IA", concat!("Q7MZ2XK9", "PL4VR8TN")].concat(),
+                ["AK", "IA", "SHORT1234"].concat(),
+                "a",
+            ),
+            (
+                "secret.github-token",
+                [
+                    "gh",
+                    "p_",
+                    &concat!("Q7mZ2xK9", "pL4vR8tN3wB6yH1cF5jD0sG").repeat(2)[..36],
+                ]
+                .concat(),
+                ["gh", "p_", "short123"].concat(),
+                "_",
+            ),
+            (
+                "secret.openai-key",
+                [
+                    "sk",
+                    "-",
+                    &concat!("Q7mZ2xK9", "pL4vR8tN3wB6yH1cF5jD0sG").repeat(2)[..48],
+                ]
+                .concat(),
+                ["sk", "-", "short123"].concat(),
                 "a",
             ),
         ];
