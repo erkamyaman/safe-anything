@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Secrets: added `secret.azure-storage-key` (critical) to report Azure Storage account keys
+  (`AccountKey=` followed by 88 base64 characters ending in `==`) in connection strings, masking
+  the key in snippets. The public Azurite emulator key, `UseDevelopmentStorage=true`, and
+  shorter values stay quiet (#415).
 - SQL: `code.sql-plaintext-password` now also reports `IDENTIFIED WITH <plugin> BY '...'`, with the plugin
   name quoted or not, like `caching_sha2_password` or `mysql_native_password`. `IDENTIFIED WITH auth_socket`
   and `AS '...'` LDAP names stay quiet (#445 by @jay23606).
