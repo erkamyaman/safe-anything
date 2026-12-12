@@ -1269,41 +1269,6 @@ impl HclWalk {
     }
 }
 
-fn next_hcl_header_word<'a>(header: &'a str, pos: &mut usize) -> Option<&'a str> {
-    let b = header.as_bytes();
-    while *pos < b.len() {
-        match b[*pos] {
-            c if c.is_ascii_whitespace() => *pos += 1,
-            b'#' => *pos = header[*pos..].find('\n').map_or(b.len(), |n| *pos + n),
-            b'/' if b.get(*pos + 1) == Some(&b'/') => {
-                *pos = header[*pos..].find('\n').map_or(b.len(), |n| *pos + n);
-            }
-            b'/' if b.get(*pos + 1) == Some(&b'*') => {
-                *pos = header[*pos + 2..].find("*/").map_or(b.len(), |n| *pos + 2 + n + 2);
-            }
-            b'"' => {
-                let end = hcl_string_end(b, *pos);
-                let word = &header[*pos + 1..end];
-                *pos = if b.get(end) == Some(&b'"') { end + 1 } else { end };
-                return Some(word);
-            }
-            _ => {
-                let start = *pos;
-                while *pos < b.len() {
-                    match b[*pos] {
-                        c if c.is_ascii_whitespace() => break,
-                        b'#' | b'"' => break,
-                        b'/' if matches!(b.get(*pos + 1), Some(b'/' | b'*')) => break,
-                        _ => *pos += 1,
-                    }
-                }
-                return Some(&header[start..*pos]);
-            }
-        }
-    }
-    None
-}
-
 /// Read standalone egress rules once. Matches arrive in source order, so the walk reads the
 /// file only once in total, including when the type follows the CIDR.
 fn standalone_egress_headers(src: &str) -> HashSet<usize> {
@@ -1314,9 +1279,10 @@ fn standalone_egress_headers(src: &str) -> HashSet<usize> {
         let Some(header) = walk.block_at(src, type_start) else {
             continue;
         };
-        let mut pos = 0;
-        if next_hcl_header_word(header, &mut pos) == Some("resource")
-            && next_hcl_header_word(header, &mut pos) == Some("aws_security_group_rule")
+        let header = hcl_header_without_comments(header);
+        let mut words = header.split_whitespace().map(|w| w.trim_matches('"'));
+        if words.next() == Some("resource")
+            && words.next() == Some("aws_security_group_rule")
             && let Some((header_start, _)) = walk.header
         {
             headers.insert(header_start);
