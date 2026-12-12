@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Secrets: `secret.google-api-key` and `secret.google-oauth-secret` now also report keys right
+  after an escaped newline, tab or carriage return in a quoted string, like `"key:\nAIza..."`,
+  keeping the `\n` out of the masked value.
 - SQL: `code.sql-plaintext-password` now also reports `IDENTIFIED WITH <plugin> BY '...'`, with the plugin
   name quoted or not, like `caching_sha2_password` or `mysql_native_password`. `IDENTIFIED WITH auth_socket`
   and `AS '...'` LDAP names stay quiet (#445 by @jay23606).
