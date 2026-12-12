@@ -185,6 +185,7 @@ and `scan` no longer offers the `offline` argument.
   with:
     fail-on: high
     # baseline: .safe-anything-baseline.json   # fail only on findings not in it
+    # include-tests: true                      # also report findings in test, spec and fixture files
 - uses: github/codeql-action/upload-sarif@v4
   if: always()
   with:
