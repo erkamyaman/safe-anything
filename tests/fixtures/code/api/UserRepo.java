@@ -15,3 +15,5 @@ new ProcessBuilder("sh", "-c", "echo " + host).start();
 new ProcessBuilder("git", "status").start();
 Runtime.getRuntime().exec(args, argsEnv);
 Runtime.getRuntime().exec("git status", argsEnv);
+ResponseCookie.from("sid", value).httpOnly(false).build();
+ResponseCookie.from("sid", value).httpOnly(true).secure(true).build();

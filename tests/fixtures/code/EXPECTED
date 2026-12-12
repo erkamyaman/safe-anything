@@ -14,6 +14,7 @@ api/Servlet.java:1 code.insecure-random
 api/Servlet.java:3 code.insecure-random
 api/Session.java:2 code.insecure-random
 api/UserRepo.java:10 code.insecure-cookie
+api/UserRepo.java:18 code.insecure-cookie
 api/UserRepo.java:14 code.command-injection
 api/UserRepo.java:16 code.command-injection
 api/Users.cs:1 code.sql-injection
