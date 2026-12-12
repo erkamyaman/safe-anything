@@ -548,11 +548,18 @@ pub static RULES: &[Rule] = &[
         "A database's storage is not encrypted at rest, so its snapshots and backups are not encrypted either.",
         "Set storage_encrypted = true, with a kms_key_id if you manage your own keys."
     ),
+    // `autoindex on;` does not only sit at the start of a line: nginx does not care about
+    // lines, so a short block is often written as `location /files { autoindex on; }` or
+    // `location /static { root /srv; autoindex on; }`. The optional group walks the same
+    // line back to the `{` or `;` that opens the directive. It cannot cross a `#`, so a
+    // commented-out `# location / { autoindex on; }` is still left alone, and because the
+    // separator must be a `{` or a `;` (not a word character) `fancy_autoindex on;` stays
+    // quiet too. No lookbehind: the `regex` crate has none, so the separator is consumed.
     rule!(
         "config.nginx-autoindex",
         Low,
         server_conf,
-        r"(?m)^[ \t]*autoindex\s+on\s*;",
+        r"(?m)^(?:[^#\r\n]*[{;])?[ \t]*autoindex\s+on\s*;",
         None,
         "Directory listing is on, so every file in the folder can be browsed.",
         "Set autoindex off."
