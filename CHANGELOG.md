@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Dependencies: an OSV advisory's `GIT` ranges are no longer read for the fixed version. A
+  commit hash such as `2a1b3c4d...` could be named as the version to upgrade to, or win over a
+  real release like `2.0.0` (#385 by @qinghuanandejiangshi).
+- Engine: a folder line in `.safe-anything-ignore`, like `generated/`, now also skips files deeper
+  in that folder when the scan reads git's file list, not only the folder itself (#385 by
+  @qinghuanandejiangshi).
+- Dependencies: a text `bun.lock` now hides only the binary `bun.lockb` beside it. Another binary
+  lockfile in the same folder, like a `package-lock.json` with NUL bytes, is still named as not
+  checked (#385 by @qinghuanandejiangshi).
 - Config: `config.tf-open-ingress` now skips standalone `aws_security_group_rule` resources with
   `type = "egress"`, whether `type` appears before or after the CIDR. Ingress and untyped rules
   still report (#369).

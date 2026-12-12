@@ -1478,6 +1478,7 @@ fn settle(p: &Package, list: &mut [(Advisory, Vec<&Value>)]) {
         .iter()
         .flat_map(|(_, ds)| ds.iter().flat_map(|d| matching(d, p)))
         .flat_map(|a| a["ranges"].as_array().into_iter().flatten())
+        .filter(|r| r["type"].as_str() != Some("GIT"))
         .flat_map(|r| r["events"].as_array().into_iter().flatten())
         .filter_map(|e| e["fixed"].as_str())
         .filter(|f| cmp(f, &top).is_ge())
@@ -1667,6 +1668,7 @@ fn rated(d: &Value, p: &Package) -> Option<Severity> {
 fn advisory(id: &str, d: &Value, p: &Package) -> Advisory {
     let fixed = matching(d, p)
         .flat_map(|a| a["ranges"].as_array().into_iter().flatten())
+        .filter(|r| r["type"].as_str() != Some("GIT"))
         .flat_map(|r| r["events"].as_array().into_iter().flatten())
         .filter_map(|e| e["fixed"].as_str())
         .filter(|f| version_cmp(&p.ecosystem, f, &p.version).is_gt())
@@ -2963,5 +2965,51 @@ mod tests {
         assert!(fix.contains("does not fix B, C"), "{fix}");
         assert!(!fix.contains("or later"), "{fix}");
         assert!(fix.contains("affected ranges"), "{fix}");
+    }
+
+    #[test]
+    fn advisory_and_settle_ignore_git_range_commit_shas() {
+        let pkg = package("p0", 1);
+        let git_and_eco = json!({
+            "id": "A-1",
+            "affected": [{
+                "package": {"name": "p0", "ecosystem": "npm"},
+                "ranges": [
+                    {"type": "GIT", "events": [{"introduced": "0"}, {"fixed": "2a1b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"}]},
+                    {"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "2.0.0"}]}
+                ]
+            }]
+        });
+        assert_eq!(
+            advisory("A-1", &git_and_eco, &pkg).fixed.as_deref(),
+            Some("2.0.0")
+        );
+
+        let git_only = json!({
+            "id": "A-2",
+            "affected": [{
+                "package": {"name": "p0", "ecosystem": "npm"},
+                "ranges": [
+                    {"type": "GIT", "events": [{"introduced": "0"}, {"fixed": "9f8e7d6c5b4a32109f8e7d6c5b4a32109f8e7d6c"}]}
+                ]
+            }]
+        });
+        assert_eq!(advisory("A-2", &git_only, &pkg).fixed, None);
+
+        let mixed = json!({
+            "id": "B-1",
+            "affected": [
+                timeline(json!([{"introduced": "0"}, {"fixed": "2.0.0"}])),
+                timeline(json!([{"introduced": "2.0.0"}, {"fixed": "2.1.0"}])),
+                {
+                    "package": {"name": "p0", "ecosystem": "npm"},
+                    "ranges": [{"type": "GIT", "events": [{"introduced": "0"}, {"fixed": "2a1b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"}]}]
+                }
+            ]
+        });
+        assert_eq!(
+            settled(vec![("A-1", git_and_eco), ("B-1", mixed)]),
+            [some("2.1.0"), some("2.1.0")]
+        );
     }
 }
