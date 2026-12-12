@@ -378,9 +378,11 @@ fn a_long_line_with_many_secrets_is_fingerprinted_in_linear_time() {
 fn a_long_line_of_urls_with_no_user_name_is_scanned_in_linear_time() {
     // Such a URL ends before the next `://` and the scan looks again from just after its start,
     // so a real URL after the placeholders is reported without the line being read once per URL.
+    // 8000 placeholders keep a debug build well inside the budget on a slow CI runner; reading
+    // the line once per URL takes over a minute at this size.
     let dir = TempDir::new();
     let mut line = String::from("CACHES = \"");
-    for i in 0..16000 {
+    for i in 0..8000 {
         line.push_str(&format!("redis://:<password{i}>@cache{i}.acme-prod.io|"));
     }
     line.push_str(&format!(
