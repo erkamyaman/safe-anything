@@ -315,3 +315,4 @@ web/app.js:94 code.xss-reflected
 web/app.js:95 code.xss-reflected
 web/app.js:98 code.xss-reflected
 web/app.js:102 code.xss-reflected
+web/app.js:103 code.jwt-none

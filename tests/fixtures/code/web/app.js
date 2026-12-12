@@ -100,3 +100,4 @@ app.get("/h", (req, res) => res.send("<h1>Hello " + escape(req.query.name) + "</
 app.get("/i", (req, res) => res.send(`<h1>${title}</h1>`));
 app.get("/j", (req, res) => res.send("<p>" + escapeHtml(req.query.q)), log("x" + req.query.q));
 app.get("/k", (req, res) => res.send("<p>" + escapeHtml(a) + req.query.q + "</p>"));
+jwt.verify(token, key, { algorithms: ["HS256", "NONE"] });
