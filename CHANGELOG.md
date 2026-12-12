@@ -5,6 +5,8 @@
 - Config: `config.docker-add-url` now reports `ADD` with flags before the URL, like
   `ADD --chown=app:app https://...`. `ADD --checksum=... https://...` stays quiet, and the fix
   text names it as an option (#417).
+- Action: new `include-tests` input (default `false`) passes `--include-tests`, so a workflow can
+  ask for findings in test, spec and fixture files (#422 by @flaviomartil).
 - Dependencies: an OSV advisory's `GIT` ranges are no longer read for the fixed version. A
   commit hash such as `2a1b3c4d...` could be named as the version to upgrade to, or win over a
   real release like `2.0.0` (#385 by @qinghuanandejiangshi).
