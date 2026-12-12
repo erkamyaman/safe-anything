@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Config: `config.k8s-host-access` now also reports Docker Compose's `network_mode: host`,
+  `pid: host` and `ipc: host`, which share the host's network, process and IPC namespaces like
+  Kubernetes' `hostNetwork`, `hostPID` and `hostIPC`. Other values (`bridge`,
+  `service:monitor`, `container:db`) and commented-out lines stay quiet (#368).
 - Code: `code.tls-verify-off` now also flags PHP's `CURLOPT_SSL_VERIFYHOST` set to `0` or `false`,
   and `'verify_peer'`, `'verify_peer_name'` and Guzzle's `'verify' => false` in stream contexts and
   clients. `CURLOPT_SSL_VERIFYHOST, 2` and a CA path passed as `verify` stay quiet (#367).
