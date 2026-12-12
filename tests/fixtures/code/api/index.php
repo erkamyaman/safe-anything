@@ -17,3 +17,10 @@ $msg = "selected\n$n files from $dir";
 <?= htmlspecialchars($_GET['name'], ENT_QUOTES, 'UTF-8') ?>
 header("Access-Control-Allow-Origin: *");
 header("Access-Control-Allow-Origin: https://app.example.org");
+curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
+$ctx = stream_context_create(['ssl' => ['verify_peer' => false]]);
+$ctx = stream_context_create(['ssl' => ['verify_peer_name' => false]]);
+$client = new GuzzleHttp\Client(['verify' => false]);
+curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
+$ctx = stream_context_create(['ssl' => ['verify_peer' => true]]);
+$client = new GuzzleHttp\Client(['verify' => '/etc/ssl/private-ca.pem']);

@@ -275,6 +275,10 @@ web/app.js:76 code.unsafe-deserialization
 web/app.js:77 code.unsafe-deserialization
 web/app.js:78 code.unsafe-deserialization
 api/index.php:18 code.cors-wildcard
+api/index.php:20 code.tls-verify-off
+api/index.php:21 code.tls-verify-off
+api/index.php:22 code.tls-verify-off
+api/index.php:23 code.tls-verify-off
 api/ssti.py:2 code.template-injection
 api/ssti.py:3 code.template-injection
 api/ssti.py:4 code.template-injection

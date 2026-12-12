@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Code: `code.tls-verify-off` now also flags PHP's `CURLOPT_SSL_VERIFYHOST` set to `0` or `false`,
+  and `'verify_peer'`, `'verify_peer_name'` and Guzzle's `'verify' => false` in stream contexts and
+  clients. `CURLOPT_SSL_VERIFYHOST, 2` and a CA path passed as `verify` stay quiet (#367).
 - Code: `code.xss-reflected` now covers Express: `res.send`, `res.write` and `res.end` (also on
   `response`, and after a call like `.status(200)`) with a template literal that has a
   `${req.query...}`, `${req.params...}` or `${req.body...}` hole, or a string joined to one with `+`.
