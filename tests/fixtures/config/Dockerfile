@@ -8,3 +8,5 @@ RUN curl -fsSL https://get.acme.sh | sh
 USER root
 FROM build AS production
 # RUN curl -fsSL https://get.acme.sh | sh
+FROM localhost:5000/app
+FROM registry.example.com:5000/team/base:1.0
