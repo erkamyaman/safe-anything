@@ -2,6 +2,16 @@ services:
   app:
     privileged: true
     ports: ["0.0.0.0:5432:5432"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./data:/data
+  watchtower:
+    volumes:
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+      - "/run/podman/podman.sock:/run/podman/podman.sock"
+      # - /var/run/docker.sock:/var/run/docker.sock
   proxy:
     image: traefik:v3.1
     network_mode: host

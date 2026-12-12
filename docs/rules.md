@@ -116,7 +116,7 @@ Every rule safe-anything checks, generated from `safe-anything --list-rules --js
 | [`mobile.ios-ats-disabled`](https://mas.owasp.org/MASVS/08-MASVS-NETWORK/) | high | [CWE-319](https://cwe.mitre.org/data/definitions/319.html) | MASVS-NETWORK | App Transport Security is off, so the app may load anything over plain HTTP. |
 | [`mobile.insecure-storage`](https://mas.owasp.org/MASVS/05-MASVS-STORAGE/) | medium | [CWE-922](https://cwe.mitre.org/data/definitions/922.html) | MASVS-STORAGE | A token or password is saved in plain storage that other code, backups or XSS can read. |
 
-## Config (18)
+## Config (19)
 
 | Rule | Severity | CWE | OWASP | What it means |
 | --- | --- | --- | --- | --- |
@@ -131,6 +131,7 @@ Every rule safe-anything checks, generated from `safe-anything --list-rules --js
 | [`config.gha-script-injection`](https://cheatsheetseries.owasp.org/cheatsheets/CI_CD_Security_Cheat_Sheet.html) | high | [CWE-78](https://cwe.mitre.org/data/definitions/78.html) | A03:2021 Injection | Text an outsider controls (a PR title, issue body, branch name) is pasted into the workflow, so it can run commands. |
 | [`config.privileged-container`](https://cheatsheetseries.owasp.org/cheatsheets/Kubernetes_Security_Cheat_Sheet.html) | high | [CWE-250](https://cwe.mitre.org/data/definitions/250.html) | A05:2021 Security Misconfiguration | A container runs privileged (or may gain privileges), which gives it near-root access to the host. |
 | [`config.k8s-host-access`](https://cheatsheetseries.owasp.org/cheatsheets/Kubernetes_Security_Cheat_Sheet.html) | high | [CWE-250](https://cwe.mitre.org/data/definitions/250.html) | A05:2021 Security Misconfiguration | The pod or container shares the host's network, process or IPC namespace. |
+| [`config.docker-socket-mount`](https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html) | high | [CWE-250](https://cwe.mitre.org/data/definitions/250.html) | A05:2021 Security Misconfiguration | The host's container socket is mounted into a container, which gives it root on the host (read-only does not limit the API). |
 | [`config.tf-open-ingress`](https://cheatsheetseries.owasp.org/cheatsheets/Infrastructure_as_Code_Security_Cheat_Sheet.html) | medium | [CWE-284](https://cwe.mitre.org/data/definitions/284.html) | A01:2021 Broken Access Control | A network rule is open to the whole internet. |
 | [`config.tf-public-bucket`](https://cheatsheetseries.owasp.org/cheatsheets/Infrastructure_as_Code_Security_Cheat_Sheet.html) | high | [CWE-284](https://cwe.mitre.org/data/definitions/284.html) | A01:2021 Broken Access Control | A storage bucket is public. |
 | [`config.tf-public-access-block`](https://cheatsheetseries.owasp.org/cheatsheets/Infrastructure_as_Code_Security_Cheat_Sheet.html) | medium | [CWE-284](https://cwe.mitre.org/data/definitions/284.html) | A01:2021 Broken Access Control | An S3 public access block is turned off, so a bucket policy can make the bucket (or every bucket in the account) public. |

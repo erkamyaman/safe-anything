@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Config: new rule `config.docker-socket-mount` (high, CWE-250) reports a Compose volume whose host
+  side is the Docker, containerd or Podman socket (`/var/run/docker.sock`, `/run/docker.sock`,
+  `/run/containerd/containerd.sock`, `/run/podman/podman.sock`; short and long form, `:ro` included)
+  and a Kubernetes `hostPath` whose `path` is one of them. Other bind mounts, the container-side
+  `mountPath` and commented-out lines stay quiet (#373).
 - Config: `config.k8s-host-access` now also reports Docker Compose's `network_mode: host`,
   `pid: host` and `ipc: host`, which share the host's network, process and IPC namespaces like
   Kubernetes' `hostNetwork`, `hostPID` and `hostIPC`. Other values (`bridge`,
