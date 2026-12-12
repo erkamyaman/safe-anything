@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Code: `code.template-injection` now catches more than `render_template_string(request...)`.
+  Python: a template string joined, f-interpolated, %-formatted or `.format()`ed with `request.`
+  input, and Jinja's `.from_string(request...)`. JavaScript: `ejs`, `pug`, `Handlebars.compile`,
+  `_.template`, `lodash.template`, `nunjucks.renderString` and `Mustache.render` with `req.query`,
+  `req.params` or `req.body` as the template. Ruby: `ERB.new(params[...])` and `render inline:`
+  with `params`. A fixed template with the input passed as a variable stays quiet (#371).
 - Code: `code.cors-wildcard` now also reports CORS middleware that allows every origin: Express
   `cors({ origin: "*" })` (and the Socket.IO `cors` option), FastAPI `allow_origins=["*"]`,
   Flask-CORS `origins="*"` and django-cors-headers `CORS_ALLOW_ALL_ORIGINS = True` (and
