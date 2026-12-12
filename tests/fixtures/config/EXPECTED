@@ -13,8 +13,10 @@
 .github/workflows/ci.yml:25 config.remote-script
 Dockerfile:1 config.docker-unpinned-image
 Dockerfile:3 config.docker-unpinned-image
+Dockerfile:13 config.docker-unpinned-image
 Dockerfile:4 config.docker-secret-env
 Dockerfile:6 config.docker-add-url
+Dockerfile:11 config.docker-add-url
 Dockerfile:7 config.remote-script
 install.sh:1 config.remote-script
 install.sh:3 config.remote-script
@@ -76,6 +78,8 @@ k8s/deploy.yaml:2 config.k8s-host-access
 k8s/deploy.yaml:5 config.privileged-container
 k8s/deploy.yaml:6 config.privileged-container
 nginx.conf:2 config.nginx-autoindex
+nginx.conf:4 config.nginx-autoindex
+nginx.conf:7 config.nginx-autoindex
 nginx.conf:3 config.weak-tls-version
 .github/workflows/ci.yml:34 config.gha-script-injection
 .github/workflows/ci.yml:42 config.gha-script-injection

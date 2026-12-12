@@ -18,6 +18,7 @@ jobs:
           path: docs
           version: v1.1.0
           offline: 'true'
+          include-tests: 'true'
           fail-on: never
           sarif: docs.sarif
       - uses: ./

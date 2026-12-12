@@ -401,7 +401,8 @@ pub static RULES: &[Rule] = &[
         "config.docker-unpinned-image",
         Low,
         dockerfile,
-        r"(?mi)^FROM\s+(?:--platform=\S+\s+)?[^\s:@$]+(?::latest)?(?:\s+AS\s+\S+)?\s*$",
+        // A registry host may carry a port before the first `/`, like localhost:5000/app (#416).
+        r"(?mi)^FROM\s+(?:--platform=\S+\s+)?(?:[^\s:@$/]+:\d+/)?[^\s:@$]+(?::latest)?(?:\s+AS\s+\S+)?\s*$",
         Some(r"(?i)^FROM\s+scratch\b"),
         "The base image has no version tag (or uses latest), so builds change without notice.",
         "Pin a version tag, ideally with a digest (image:1.2@sha256:...)."
@@ -419,10 +420,10 @@ pub static RULES: &[Rule] = &[
         "config.docker-add-url",
         Low,
         dockerfile,
-        r"(?mi)^ADD\s+https?://",
-        None,
+        r"(?mi)^ADD\s+(?:--\S+\s+)*https?://",
+        Some(r"(?i)\s--checksum="),
         "ADD downloads a remote file at build time without checking it.",
-        "Download with curl and verify a checksum, or COPY a vendored file."
+        "Use ADD --checksum=sha256:..., download with curl and verify a checksum, or COPY a vendored file."
     ),
     rule!(
         "config.docker-root-user",
@@ -548,11 +549,28 @@ pub static RULES: &[Rule] = &[
         "A database's storage is not encrypted at rest, so its snapshots and backups are not encrypted either.",
         "Set storage_encrypted = true, with a kms_key_id if you manage your own keys."
     ),
+    // `autoindex on;` does not only sit at the start of a line: nginx does not care about
+    // lines, so a short block is often written as `location /files { autoindex on; }` or
+    // `location /static { root /srv; autoindex on; }`. The optional group walks the same
+    // line back to the `{` or `;` that opens the directive.
+    //
+    // The prefix is read as whole quoted values plus runs of ordinary characters rather
+    // than as bare text, so a `#`, `{` or `;` inside `"..."` or `'...'` is part of a value
+    // and not a comment or a separator: `add_header X-Test "{ autoindex on; }";` is not
+    // directory listing, while `add_header X-Test "#tag"; autoindex on;` is. A `#` outside
+    // quotes still ends the walk, so a commented-out `# location / { autoindex on; }` is
+    // left alone, and because the separator must be a `{` or a `;` rather than a word
+    // character, `fancy_autoindex on;` stays quiet too.
+    //
+    // An unterminated quote therefore fails closed: the walk cannot pass the `"`, so a
+    // directive after it is missed rather than reported against the wrong evidence.
+    //
+    // No lookbehind: the `regex` crate has none, so the separator is consumed.
     rule!(
         "config.nginx-autoindex",
         Low,
         server_conf,
-        r"(?m)^[ \t]*autoindex\s+on\s*;",
+        r#"(?m)^(?:(?:"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|[^#'"\r\n])*[{;])?[ \t]*autoindex\s+on\s*;"#,
         None,
         "Directory listing is on, so every file in the folder can be browsed.",
         "Set autoindex off."

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Config: `config.docker-unpinned-image` now reads a registry host with a port as part of the
+  image name, so `FROM localhost:5000/app` and `FROM registry.example.com:5000/team/base:latest` are
+  reported. A tag or digest after the port, like `host:5000/app:1.4`, still counts as pinned (#416 by
+  @hemanthexe).
+- Config: `config.nginx-autoindex` now also reports `autoindex on;` that follows a `{` or a `;`
+  on the same line, as in `location /files { autoindex on; }`. A commented-out
+  `# location / { autoindex on; }`, `fancy_autoindex on;`, `autoindex off;` and a `{` or `;`
+  inside a quoted value stay quiet (#418 by @xclynhyc-oss).
+- Config: `config.docker-add-url` now reports `ADD` with flags before the URL, like
+  `ADD --chown=app:app https://...`. `ADD --checksum=... https://...` stays quiet, and the fix
+  text names it as an option (#417 by @JuanMCanchala).
+- Action: new `include-tests` input (default `false`) passes `--include-tests`, so a workflow can
+  ask for findings in test, spec and fixture files (#422 by @flaviomartil).
 - Dependencies: an OSV advisory's `GIT` ranges are no longer read for the fixed version. A
   commit hash such as `2a1b3c4d...` could be named as the version to upgrade to, or win over a
   real release like `2.0.0` (#385 by @qinghuanandejiangshi).
