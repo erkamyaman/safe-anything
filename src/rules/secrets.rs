@@ -707,13 +707,13 @@ pub static RULES: &[Rule] = &[
             r#"[^\s:/@"'`]+:[^\s@/"'`$]{4,}@[^\s"'`]+"#,
             // `:password@host`, with no user name, as Redis writes it. The host stops before the
             // next `://`, and the scan looks again from just after the match start, so a URL right
-            // after a placeholder (`redis://:<password>@a|redis://admin:s3cret@b`) is still seen.
+            // after a placeholder (`redis://:<password>@a|redis://admin:<pw>@b`) is still seen.
             r#"|:[^\s@/"'`$]{4,}@(?:[^\s"'`:]|:[^\s"'`/]|:/[^\s"'`/])+)"#,
         ),
         unless: Some(
             r"(?i)localhost|127\.0\.0\.1|0\.0\.0\.0|example\.(com|org)|:password@|:pass@|:<[^>@]*>@|\$\{|\buser(?:name)?:(?:token|pass(?:word)?|secret|pat)@|:\*+@",
         ),
-        message: "A connection string carries a username and password.",
+        message: "A connection string carries a password.",
         fix: ROTATE,
     },
     Rule {
