@@ -3,6 +3,19 @@
   <dict>
     <key>NSAllowsArbitraryLoads</key>
     <true/>
+    <key>NSExceptionDomains</key>
+    <dict>
+      <key>legacy.example.net</key>
+      <dict>
+        <key>NSTemporaryExceptionAllowsInsecureHTTPLoads</key>
+        <true/>
+      </dict>
+      <key>cdn.example.net</key>
+      <dict>
+        <key>NSTemporaryExceptionAllowsInsecureHTTPLoads</key>
+        <false/>
+      </dict>
+    </dict>
   </dict>
   <key>NSAllowsLocalNetworking</key>
   <true/>
