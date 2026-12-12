@@ -7,5 +7,6 @@
     </activity>
     <provider android:name=".Files" android:authorities="x" android:exported="true"/>
     <provider android:name=".Safe" android:authorities="y" android:exported="true" android:permission="x.READ"/>
+    <provider android:name=".WriteOnly" android:authorities="z" android:exported="true" android:writePermission="z.WRITE"/>
   </application>
 </manifest>

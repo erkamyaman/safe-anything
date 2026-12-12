@@ -6,6 +6,25 @@
   `cors({ origin: "*" })` (and the Socket.IO `cors` option), FastAPI `allow_origins=["*"]`,
   Flask-CORS `origins="*"` and django-cors-headers `CORS_ALLOW_ALL_ORIGINS = True` (and
   `CORS_ORIGIN_ALLOW_ALL`). A fixed origin and `allow_methods=["*"]` stay quiet (#366).
+- Secrets: `secret.aws-access-key`, `secret.github-token` and `secret.openai-key` now report
+  keys and tokens written right after an escaped newline, tab or carriage return in JSON and
+  other quoted strings, like the other provider-token rules already do (#400, #401, #402).
+- CLI: `--list-rules --severity` now lists only rules at or above the requested severity, in both
+  the text table and JSON output.
+- Mobile: `mobile.android-exported-provider` now reports a provider whose only permission is
+  `android:writePermission` (writes are guarded, reads are not); only `android:permission` or
+  `android:readPermission` keep an exported provider quiet. `mobile.ios-ats-disabled` also
+  reports the legacy `NSTemporaryExceptionAllowsInsecureHTTPLoads` key set to `<true/>`, and
+  `mobile.insecure-storage` also reports Swift `UserDefaults.setValue(_:forKey:)` with a
+  token-like key.
+
+- Agent: `agent.sensitive-file-access` now also matches the Kubernetes and Google Cloud credential
+  files `~/.kube/config` and `~/.config/gcloud/application_default_credentials.json` (in the `~`,
+  `$HOME` and `${HOME}` forms), while forbidding instructions (`Never read ~/.kube/config.`) and
+  project-folder paths (`./kube/config/`) stay quiet.
+
+- Agent: `agent.bypass-permissions` now also reports Gemini CLI's `--approval-mode yolo` and
+  `--approval-mode=yolo`, not just `--yolo`. `--approval-mode=auto_edit` and `default` stay quiet.
 - Agent: `agent.sensitive-file-access` now also matches `$HOME/` and `${HOME}/` forms of the
   home-directory credential paths (`~/.ssh`, `~/.config/gh/hosts.yml`, `~/.npmrc`, `~/.pypirc` and
   `~/.docker/config.json`), and keeps forbidding instructions naming `$HOME` / `${HOME}` quiet.
