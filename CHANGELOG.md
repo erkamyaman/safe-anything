@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- CLI: `--list-rules --severity` now lists only rules at or above the requested severity, in both
+  the text table and JSON output.
 - Mobile: `mobile.android-exported-provider` now reports a provider whose only permission is
   `android:writePermission` (writes are guarded, reads are not); only `android:permission` or
   `android:readPermission` keep an exported provider quiet. `mobile.ios-ats-disabled` also
