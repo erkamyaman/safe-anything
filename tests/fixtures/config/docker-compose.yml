@@ -2,3 +2,43 @@ services:
   app:
     privileged: true
     ports: ["0.0.0.0:5432:5432"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./data:/data
+  watchtower:
+    volumes:
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+      - "/run/podman/podman.sock:/run/podman/podman.sock"
+      # - /var/run/docker.sock:/var/run/docker.sock
+  proxy:
+    image: traefik:v3.1
+    network_mode: host
+  monitor:
+    image: netdata/netdata:v1.47
+    pid: "host"
+    ipc: 'host'
+  agent:
+    network_mode: host # needs the host's ports
+  sidecar: { image: "busybox:1.36", network_mode: host }
+  web:
+    image: nginx:1.27
+    network_mode: bridge
+    pid: "service:monitor"
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    # network_mode: host
+  worker:
+    network_mode: "container:db"
+  shell:
+    command: "echo { network_mode: host }"
+    entrypoint: ["sh", "-c", "echo {pid: host}"]
+    healthcheck: { test: 'echo {ipc: host}', interval: 10s }
+  mixed: { command: "a, b", network_mode: host }
+  split: {image: busybox, command: "echo
+    ", network_mode: host}
+  apostrophe: {image: busybox, labels: {note: a 'quote}, network_mode: host}
+  apostrophe-priv: {image: busybox, labels: {note: a 'quote}, privileged: true}
+  split-text:
+    command: "echo
+      {pid: host}"

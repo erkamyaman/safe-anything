@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::fmt::Write;
 
 use crate::{DependencyCheck, Report, Severity};
@@ -6,8 +7,29 @@ pub struct Style {
     pub color: bool,
 }
 
+/// Text from scanned files (paths, snippets, advisory summaries) with control characters
+/// written out as `\u{1b}`, so a file cannot send escape sequences to the terminal or
+/// start a line of its own, such as a `::error` workflow command in a GitHub Actions log.
+fn clean(s: &str) -> Cow<'_, str> {
+    if !s.chars().any(|c| c.is_control() && c != '\t') {
+        return Cow::Borrowed(s);
+    }
+    Cow::Owned(
+        s.chars()
+            .map(|c| {
+                if c.is_control() && c != '\t' {
+                    c.escape_unicode().to_string()
+                } else {
+                    c.to_string()
+                }
+            })
+            .collect(),
+    )
+}
+
 impl Style {
     fn paint(&self, code: &str, s: &str) -> String {
+        let s = clean(s);
         if self.color {
             format!("\x1b[{code}m{s}\x1b[0m")
         } else {
@@ -42,7 +64,7 @@ pub fn terminal(report: &Report, style: &Style) -> String {
             style.paint("1", &format!("{}:{}", f.path, f.line)),
             style.paint("2", &f.rule)
         );
-        let _ = writeln!(out, "         {}", f.message);
+        let _ = writeln!(out, "         {}", clean(&f.message));
         if !f.snippet.is_empty() {
             let _ = writeln!(
                 out,
@@ -50,7 +72,12 @@ pub fn terminal(report: &Report, style: &Style) -> String {
                 style.paint("2", &format!("> {}", f.snippet))
             );
         }
-        let _ = writeln!(out, "         {} {}\n", style.paint("32", "Fix:"), f.fix);
+        let _ = writeln!(
+            out,
+            "         {} {}\n",
+            style.paint("32", "Fix:"),
+            clean(&f.fix)
+        );
     }
     let count = |s: Severity| findings.iter().filter(|f| f.severity == s).count();
     let incomplete = report.incomplete();
@@ -186,6 +213,33 @@ mod tests {
             ..Default::default()
         };
         terminal(&report, &Style { color: false })
+    }
+
+    #[test]
+    fn control_characters_from_scanned_files_are_written_out() {
+        let report = Report {
+            findings: vec![crate::Finding {
+                path: "a\n::error file=x,line=1::fake.js".to_string(),
+                line: 1,
+                rule: "code.eval".to_string(),
+                severity: Severity::High,
+                message: "m\x1b]8;;http://x\x07".to_string(),
+                snippet: "eval(x) \x1b[2K\r".to_string(),
+                fix: "f\u{9b}".to_string(),
+                family: crate::Family::Code,
+                fingerprint: String::new(),
+                legacy_snippet: String::new(),
+                cwe: String::new(),
+                owasp: String::new(),
+                learn_more: String::new(),
+            }],
+            dependency_check: DependencyCheck::Done,
+            ..Default::default()
+        };
+        let out = terminal(&report, &Style { color: false });
+        assert!(!out.contains(['\x1b', '\r', '\x07', '\u{9b}']), "{out}");
+        assert!(!out.lines().any(|l| l.starts_with("::")), "{out}");
+        assert!(out.contains("a\\u{a}::error"), "{out}");
     }
 
     #[test]

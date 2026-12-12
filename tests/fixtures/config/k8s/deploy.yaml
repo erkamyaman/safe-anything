@@ -4,3 +4,12 @@ spec:
     - securityContext:
         privileged: true
         allowPrivilegeEscalation: true
+  volumes:
+    - name: docker-sock
+      hostPath:
+        path: /var/run/docker.sock
+    - name: data
+      hostPath:
+        path: /data
+    - name: sock-mount
+      mountPath: /var/run/docker.sock
