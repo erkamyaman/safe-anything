@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Code: `code.cors-wildcard` now also reports CORS middleware that allows every origin: Express
+  `cors({ origin: "*" })` (and the Socket.IO `cors` option), FastAPI `allow_origins=["*"]`,
+  Flask-CORS `origins="*"` and django-cors-headers `CORS_ALLOW_ALL_ORIGINS = True` (and
+  `CORS_ORIGIN_ALLOW_ALL`). A fixed origin and `allow_methods=["*"]` stay quiet (#366).
 - Secrets: `secret.aws-access-key`, `secret.github-token` and `secret.openai-key` now report
   keys and tokens written right after an escaped newline, tab or carriage return in JSON and
   other quoted strings, like the other provider-token rules already do (#400, #401, #402).
