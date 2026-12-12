@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Config: `config.nginx-autoindex` now also reports `autoindex on;` that follows a `{` or a `;`
+  on the same line, as in `location /files { autoindex on; }`. A commented-out
+  `# location / { autoindex on; }`, `fancy_autoindex on;` and `autoindex off;` stay quiet
+  (#418).
+
 - Dependencies: an OSV advisory's `GIT` ranges are no longer read for the fixed version. A
   commit hash such as `2a1b3c4d...` could be named as the version to upgrade to, or win over a
   real release like `2.0.0` (#385 by @qinghuanandejiangshi).
