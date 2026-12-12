@@ -401,7 +401,8 @@ pub static RULES: &[Rule] = &[
         "config.docker-unpinned-image",
         Low,
         dockerfile,
-        r"(?mi)^FROM\s+(?:--platform=\S+\s+)?[^\s:@$]+(?::latest)?(?:\s+AS\s+\S+)?\s*$",
+        // A registry host may carry a port before the first `/`, like localhost:5000/app (#416).
+        r"(?mi)^FROM\s+(?:--platform=\S+\s+)?(?:[^\s:@$/]+:\d+/)?[^\s:@$]+(?::latest)?(?:\s+AS\s+\S+)?\s*$",
         Some(r"(?i)^FROM\s+scratch\b"),
         "The base image has no version tag (or uses latest), so builds change without notice.",
         "Pin a version tag, ideally with a digest (image:1.2@sha256:...)."
