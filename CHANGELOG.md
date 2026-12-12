@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Secrets: `secret.url-credentials` now reports a connection string with a password and no user
+  name, the form Redis uses (`redis://:<password>@host:6379`, `rediss://...`). It needed at
+  least one character before the `:`. `localhost` and `<password>` placeholders stay quiet
+  (#399 by @hemanthexe).
 - Code: `code.template-injection` now catches more than `render_template_string(request...)`.
   Python: a template string joined, f-interpolated, %-formatted or `.format()`ed with `request.`
   input, and Jinja's `.from_string(request...)`. JavaScript: `ejs`, `pug`, `Handlebars.compile`,

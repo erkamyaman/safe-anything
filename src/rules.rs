@@ -1222,6 +1222,15 @@ pub fn check(file: &FileInfo, src: &str, include_tests: bool) -> Vec<Finding> {
                 src.len() + 1
             };
             pos = next_after_match;
+            // A connection string with no user name ends before the next `://`, so the scheme of a
+            // URL right after it is inside the match: look again from just after its start.
+            if c.rule.id == "secret.url-credentials"
+                && m.as_str()
+                    .split_once("://")
+                    .is_some_and(|(_, rest)| rest.starts_with(':'))
+            {
+                pos = next_after_start;
+            }
             let lead = m.as_str().len() - m.as_str().trim_start().len();
             let at = if lead < m.len() {
                 m.start() + lead
