@@ -1,4 +1,5 @@
 .github/actions/greet/action.yml:5 config.gha-script-injection
+.github/actions/greet/action.yml:13 config.gha-unpinned-action
 .github/workflows/ci.yml:10 config.gha-script-injection
 .github/workflows/ci.yml:15 config.gha-script-injection
 .github/workflows/ci.yml:26 config.gha-script-injection
@@ -75,6 +76,7 @@ apache/site.conf:11 config.weak-tls-version
 apache/site.conf:17 config.weak-tls-version
 apache/site.conf:21 config.weak-tls-version
 apache/site.conf:27 config.weak-tls-version
+apache/site.conf:30 config.weak-tls-version
 infra/main.tf:11 config.tf-public-access-block
 infra/main.tf:13 config.tf-public-access-block
 infra/main.tf:17 config.tf-public-access-block
@@ -154,4 +156,5 @@ install.ps1:10 config.remote-script
 docker-compose.yml:6 config.docker-socket-mount
 docker-compose.yml:11 config.docker-socket-mount
 docker-compose.yml:13 config.docker-socket-mount
+docker-compose.yml:47 config.docker-socket-mount
 k8s/deploy.yaml:10 config.docker-socket-mount
