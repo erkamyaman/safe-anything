@@ -523,13 +523,13 @@ pub static RULES: &[Rule] = &[
     secret!(
         "secret.google-api-key",
         High,
-        r"\bAIza[0-9A-Za-z_\-]{35}",
+        r"(?:\\[nrt]|\b)(AIza[0-9A-Za-z_\-]{35})",
         "A Google API key is written in the file."
     ),
     secret!(
         "secret.google-oauth-secret",
         High,
-        r"\bGOCSPX-[A-Za-z0-9_\-]{28}(?:[^A-Za-z0-9_\-]|\z)",
+        r"(?:\\[nrt]|\b)(GOCSPX-[A-Za-z0-9_\-]{28})(?:[^A-Za-z0-9_\-]|\z)",
         "A Google OAuth client secret is written in the file."
     ),
     secret!(
@@ -580,6 +580,16 @@ pub static RULES: &[Rule] = &[
         r"\bdapi[0-9a-f]{32}(?:-\d)?\b",
         "A Databricks personal access token is written in the file."
     ),
+    Rule {
+        id: "secret.azure-storage-key",
+        family: Family::Secret,
+        severity: Severity::Critical,
+        files: any_text,
+        pattern: r#"\bAccountKey=([A-Za-z0-9+/]{86}==)(?:[;\s"'`]|$)"#,
+        unless: Some(r"\bAccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUz"),
+        message: "An Azure Storage account key is written in the file.",
+        fix: ROTATE,
+    },
     secret!(
         "secret.twilio-api-key",
         Critical,
