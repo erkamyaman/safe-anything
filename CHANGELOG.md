@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Code: `code.command-injection` now also reports `os.system`, `os.popen`, `subprocess.getoutput`, `subprocess.getstatusoutput` and `asyncio.create_subprocess_shell` when the command is a string literal followed by `.format(...)` with input in it (#586).
 - MCP: `initialize` answers with a protocol version the server supports (`2025-06-18`,
   `2025-03-26` or `2024-11-05`) instead of echoing back whatever the client sent; an unknown
   or missing version gets `2025-06-18` (#492 by @anhnt256).
