@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- CLI: `--json` now adds the same `incomplete` list as MCP `scan`, one sentence per reason, when
+  the scan did not finish. A finished scan's JSON is unchanged (#493).
 - MCP: `scan` refuses an explicit `null` for `offline` or `include_tests` instead of reading it as
   `false`, so `offline: null` no longer turns the dependency lookup on. A server started with
   `mcp --offline` still scans offline whatever the flag says (#392 by @Manoj7ar).
