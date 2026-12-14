@@ -5,6 +5,9 @@
 - Mobile: `mobile.android-cleartext` now also reads Expo's `app.json`, `app.config.js` and
   `app.config.ts`, and reports `usesCleartextTraffic` (quoted key or not) set to `true`, as the
   `expo-build-properties` plugin writes it into the manifest. `false` stays quiet (#600).
+- Code: `code.command-injection` now also reports `os.system`, `os.popen`, `subprocess.getoutput`,
+  `subprocess.getstatusoutput` and `asyncio.create_subprocess_shell` when the command is a string
+  literal followed by `.format(...)` with input in it (#586 by @jay23606).
 - Code: `code.xss-reflected` now also reports Python request input put into HTML with `%` or
   `.format(` in a Flask `return` or in `HttpResponse(` / `make_response(` / `Response(`, like the
   f-string and `+` forms; a value passed through `escape(...)` first stays quiet (#585 by @jay23606).

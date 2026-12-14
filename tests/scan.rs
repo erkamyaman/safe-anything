@@ -378,7 +378,6 @@ fn gitignore_must_really_match_env() {
 
 #[test]
 fn code() {
-    check("code");
     // PHP TLS switches that the fixture also covers. Checked inline so this test
     // fails on a rule that misses them, whatever the fixture files contain.
     let dir = common::TempDir::new("php-tls");
@@ -412,6 +411,36 @@ fn code() {
     .into_iter()
     .collect();
     assert_eq!(found, expected, "PHP TLS verification switched off");
+    // Python shell commands built with str.format(). Checked inline so this test
+    // fails on a rule that misses them, whatever the fixture files contain.
+    let dir = common::TempDir::new("py-format");
+    let root = dir.path();
+    let py = "import os, subprocess\n\
+host = input()\n\
+os.system(\"ping -c 1 %s\" % host)\n\
+os.system(\"ping -c 1 {}\".format(host))\n\
+out = os.popen(\"dig {}\".format(host)).read()\n\
+out = subprocess.getoutput(\"whois {}\".format(host))\n\
+os.system(\"ping -c 1 localhost\")\n\
+subprocess.run([\"ping\", \"-c\", \"1\", host])\n\
+os.system(\"ls\".format())\n";
+    std::fs::write(root.join("cmd.py"), py).unwrap();
+    let report = safe_anything::scan(root, &safe_anything::Options::offline()).unwrap();
+    let found: BTreeSet<String> = report
+        .findings
+        .iter()
+        .filter(|f| f.rule == "code.command-injection")
+        .map(|f| format!("{}:{}", f.path, f.line))
+        .collect();
+    let expected: BTreeSet<String> = ["cmd.py:3", "cmd.py:4", "cmd.py:5", "cmd.py:6"]
+        .into_iter()
+        .map(String::from)
+        .collect();
+    assert_eq!(
+        found, expected,
+        "Python .format() shell commands not reported"
+    );
+    check("code");
 }
 
 #[test]
