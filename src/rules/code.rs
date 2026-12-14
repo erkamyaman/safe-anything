@@ -2450,9 +2450,20 @@ pub(crate) fn java_match_masked(
     at: usize,
     cache: &mut JavaFile,
 ) -> bool {
-    if !java(file) {
-        return false;
-    }
+    java(file) && masked_at(src, at, cache)
+}
+
+/// Like `java_match_masked`, for a Kotlin file too (its strings and comments mask the same way).
+pub(crate) fn jvm_match_masked(
+    file: &FileInfo,
+    src: &str,
+    at: usize,
+    cache: &mut JavaFile,
+) -> bool {
+    (java(file) || kotlin(file)) && masked_at(src, at, cache)
+}
+
+fn masked_at(src: &str, at: usize, cache: &mut JavaFile) -> bool {
     let Some(code) = cache
         .masked
         .get_or_insert_with(|| java_masked(src))
