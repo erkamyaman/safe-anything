@@ -32,13 +32,17 @@ fn plist(f: &FileInfo) -> bool {
     f.ext == "plist"
 }
 // An Expo app has no Info.plist in the repo: it sets App Transport Security under `ios.infoPlist`
-// in `app.json` or `app.config.js|ts`, and the build writes that into the real Info.plist.
+// in `app.json` or `app.config.js|ts`, and the build writes that into the real Info.plist. The
+// same files turn on Android cleartext through the `expo-build-properties` plugin, which the
+// build writes into the manifest, so they are read for that too.
+fn expo_config(f: &FileInfo) -> bool {
+    matches!(
+        f.name.as_str(),
+        "app.json" | "app.config.js" | "app.config.ts"
+    )
+}
 fn plist_or_expo(f: &FileInfo) -> bool {
-    plist(f)
-        || matches!(
-            f.name.as_str(),
-            "app.json" | "app.config.js" | "app.config.ts"
-        )
+    plist(f) || expo_config(f)
 }
 fn app_code(f: &FileInfo) -> bool {
     f.ext_in(&["swift", "m", "dart", "js", "jsx", "ts", "tsx", "kt", "java"])
@@ -83,6 +87,18 @@ pub static RULES: &[Rule] = &[
         Medium,
         net_config,
         r#"android:usesCleartextTraffic\s*=\s*["']true["']|cleartextTrafficPermitted\s*=\s*["']true["']"#,
+        None,
+        "Plain HTTP traffic is allowed, so data can be read or changed on the network.",
+        "Use HTTPS everywhere; allow cleartext only for specific debug domains."
+    ),
+    // Expo: `usesCleartextTraffic: true` as an object key (quoted or not) in the app config.
+    // The key must sit where a key sits — after `{`, `,` or at the start of a line — so the
+    // same words inside a string or a trailing comment stay quiet.
+    rule!(
+        "mobile.android-cleartext",
+        Medium,
+        expo_config,
+        r#"(?m)(?:^|[{,])[ \t]*['"]?usesCleartextTraffic['"]?[ \t]*:[ \t]*true\b"#,
         None,
         "Plain HTTP traffic is allowed, so data can be read or changed on the network.",
         "Use HTTPS everywhere; allow cleartext only for specific debug domains."

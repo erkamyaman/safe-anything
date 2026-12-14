@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Mobile: `mobile.android-cleartext` now also reads Expo's `app.json`, `app.config.js` and
+  `app.config.ts`, and reports `usesCleartextTraffic` (quoted key or not) set to `true`, as the
+  `expo-build-properties` plugin writes it into the manifest. `false` stays quiet (#600).
 - MCP: `initialize` answers with a protocol version the server supports (`2025-06-18`,
   `2025-03-26` or `2024-11-05`) instead of echoing back whatever the client sent; an unknown
   or missing version gets `2025-06-18` (#492 by @anhnt256).
