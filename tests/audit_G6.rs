@@ -384,18 +384,12 @@ fn a6_10_a_plain_sslprotocol_all_is_reported() {
 #[test]
 fn a6_12_nginx_image_templates_are_read_like_conf_files() {
     let conf = concat!(
-        "server {
-",
-        "    listen 443 ssl;
-",
-        "    server_name ${NGINX_HOST};
-",
-        "    ssl_protocols TLSv1 TLSv1.1 TLSv1.2;
-",
-        "    location /files { autoindex on; }
-",
-        "}
-",
+        "server {\n",
+        "    listen 443 ssl;\n",
+        "    server_name ${NGINX_HOST};\n",
+        "    ssl_protocols TLSv1 TLSv1.1 TLSv1.2;\n",
+        "    location /files { autoindex on; }\n",
+        "}\n",
     );
     let found = scan(&[
         ("templates/default.conf.template", conf),
