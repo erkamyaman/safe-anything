@@ -751,3 +751,35 @@ fn crlf_lockfiles_keep_their_line_endings() {
         }
     }
 }
+
+#[test]
+fn sql_grant_all_reports_sysadmin_grants() {
+    // Lines 1, 2, 5 and 6 grant the sysadmin server role; 3, 4 and 7 must stay quiet.
+    let dir = common::TempDir::new("sql-sysadmin");
+    let file = dir.path().join("roles.sql");
+    std::fs::write(
+        &file,
+        "ALTER SERVER ROLE sysadmin ADD MEMBER app_login;\n\
+         EXEC sp_addsrvrolemember 'app_login', 'sysadmin';\n\
+         ALTER SERVER ROLE dbcreator ADD MEMBER app_login;\n\
+         ALTER SERVER ROLE sysadmin DROP MEMBER app_login;\n\
+         alter server role [SysAdmin] add member app_login;\n\
+         EXEC sp_addsrvrolemember @loginame = 'app_login', @rolename = 'sysadmin';\n\
+         EXEC sp_addsrvrolemember @loginame = 'sysadmin', @rolename = 'dbcreator';\n",
+    )
+    .unwrap();
+    let report = safe_anything::scan(&file, &safe_anything::Options::offline()).unwrap();
+    let found: BTreeSet<String> = report
+        .findings
+        .iter()
+        .filter(|f| f.rule == "code.sql-grant-all")
+        .map(|f| f.line.to_string())
+        .collect();
+    let expected: BTreeSet<String> = ["1", "2", "5", "6"].iter().map(|s| s.to_string()).collect();
+    let missing: Vec<_> = expected.difference(&found).collect();
+    let extra: Vec<_> = found.difference(&expected).collect();
+    assert!(
+        missing.is_empty() && extra.is_empty(),
+        "missing (not found): {missing:?}\nextra (false positives): {extra:?}"
+    );
+}

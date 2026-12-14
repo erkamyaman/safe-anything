@@ -1550,7 +1550,7 @@ pub static RULES: &[Rule] = &[
         "code.sql-grant-all",
         Medium,
         sql,
-        r"(?i)\bGRANT\s+ALL(?:\s+PRIVILEGES)?\s+ON\s+\*\.\*|\b(?:CREATE|ALTER)\s+(?:USER|ROLE)\b[^;]*\bSUPERUSER\b",
+        r"(?i)\bGRANT\s+ALL(?:\s+PRIVILEGES)?\s+ON\s+\*\.\*|\b(?:CREATE|ALTER)\s+(?:USER|ROLE)\b[^;]*\bSUPERUSER\b|\bALTER\s+SERVER\s+ROLE\s+\[?sysadmin\]?\s+ADD\s+MEMBER\b|\bsp_addsrvrolemember\b[^;]*(?:,\s*|@rolename\s*=\s*)[\[']?sysadmin\b",
         None,
         "A database user gets every privilege on every database.",
         "Grant only the privileges the app needs on its own database."

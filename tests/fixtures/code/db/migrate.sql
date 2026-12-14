@@ -9,3 +9,8 @@ SET PASSWORD FOR 'app'@'%' = 'hunter2hunter2';
 ALTER USER app PASSWORD NULL;
 ALTER ROLE app SUPERUSER;
 ALTER ROLE app NOSUPERUSER;
+ALTER SERVER ROLE [sysadmin] ADD MEMBER app;
+EXEC sp_addsrvrolemember 'app', 'sysadmin';
+ALTER SERVER ROLE sysadmin DROP MEMBER app;
+ALTER SERVER ROLE dbcreator ADD MEMBER app;
+EXEC sp_addsrvrolemember @loginame = 'app', @rolename = 'sysadmin';

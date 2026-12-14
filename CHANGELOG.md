@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Code: `code.sql-grant-all` now also reports SQL Server logins added to the `sysadmin` server role, through `ALTER SERVER ROLE sysadmin ADD MEMBER` or `sp_addsrvrolemember`, which grants every privilege on the server. Other server roles and `DROP MEMBER` stay quiet (#601).
 - Code: `code.unsafe-deserialization` now also reports C#'s `SoapFormatter`, `LosFormatter` and
   `ObjectStateFormatter`, like `BinaryFormatter` (#569 by @Moaz-Khur).
 - Code: `code.weak-hash` now also reports Java's Apache Commons Codec `DigestUtils.md5`, `md5Hex`,
