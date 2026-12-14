@@ -3,10 +3,10 @@
 ## Unreleased
 
 - Code: `code.insecure-cookie` now also reads Go: `Secure: false` / `HttpOnly: false` in an
-  `http.Cookie{...}` literal (also after a nested literal such as `Expires: time.Time{}`) and
-  `.Secure = false` / `.HttpOnly = false` assignments on a cookie-named receiver report, while
-  `true` values, `false || true`, unrelated structs and fields named only in comments or strings
-  stay quiet (#515).
+  `http.Cookie{...}` literal (also after a nested literal such as `Expires: time.Time{}`, or a
+  division by a rune such as `MaxAge: 120/'x'`) and `.Secure = false` / `.HttpOnly = false`
+  assignments on a cookie-named receiver report, while `true` values, `false || true`, unrelated
+  structs and settings named only in comments or strings stay quiet (#515).
 - MCP: `scan` refuses an explicit `null` for `offline` or `include_tests` instead of reading it as
   `false`, so `offline: null` no longer turns the dependency lookup on. A server started with
   `mcp --offline` still scans offline whatever the flag says (#392 by @Manoj7ar).

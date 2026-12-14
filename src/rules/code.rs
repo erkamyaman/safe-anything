@@ -130,10 +130,13 @@ macro_rules! go_sqli_body {
 // literal in these steps keeps a field named inside a comment or a string from counting, and a
 // brace inside one from ending the literal early. Each comment and literal step must run to its
 // terminator (the line comment to its newline), so a step cannot stop short inside one and let
-// the field search resume in non-code text.
+// the field search resume in non-code text. A literal right after a division slash
+// (`MaxAge: 120/'x'`) is one step with the slash: the lone-`/` step must not swallow the
+// opening quote and leave the closing quote to break the scan, and it never takes a quote as
+// the character after the slash.
 macro_rules! go_literal_step {
     () => {
-        r#"(?:[^{}"'`/]|//[^\n]*(?:\n|\z)|/\*(?:[^*]|\*+[^*/])*\*+/|/[^*/\n]|"(?:\\.|[^"\\\n])*"|`[^`]*`|'(?:\\.|[^'\\\n])*')"#
+        r#"(?:[^{}"'`/]|//[^\n]*(?:\n|\z)|/\*(?:[^*]|\*+[^*/])*\*+/|/(?:'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`[^`]*`)|/[^*/\n"'`]|"(?:\\.|[^"\\\n])*"|`[^`]*`|'(?:\\.|[^'\\\n])*')"#
     };
 }
 
@@ -1118,6 +1121,9 @@ pub static RULES: &[Rule] = &[
     // receiver whose name contains `cookie` (any case), so an unrelated struct's `Secure` field
     // stays quiet. `false` must be the whole value — followed by a delimiter, a comment or the
     // end of the line — so `false || true`, `== false` comparisons and `true` values stay quiet.
+    // A match that starts inside a comment or a string (a trailing `// cookie.Secure = false`,
+    // a hint string) is dropped by the `go_match_masked` check in `check`, which reads the
+    // lexical context the shared leading-comment filter cannot see.
     rule!(
         "code.insecure-cookie",
         Low,
@@ -2323,6 +2329,86 @@ pub(crate) fn java_match_masked(
         return false;
     };
     code.as_bytes().get(at).is_some_and(|&b| b == b' ')
+}
+
+/// A Go source with comments blanked and the contents of string, raw string and rune literals
+/// blanked (delimiters and newlines kept), so a match starting on a blank is inside non-code
+/// text. The scan is sequential, so comment markers inside a literal and quotes inside a
+/// comment open nothing.
+fn go_masked(src: &str) -> Option<String> {
+    let b = src.as_bytes();
+    let mut out = b.to_vec();
+    let blank = |out: &mut Vec<u8>, from: usize, to: usize| {
+        for c in &mut out[from..to] {
+            if *c != b'\n' {
+                *c = b' ';
+            }
+        }
+    };
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'/' if b.get(i + 1) == Some(&b'/') => {
+                let start = i;
+                while i < b.len() && b[i] != b'\n' {
+                    i += 1;
+                }
+                blank(&mut out, start, i);
+            }
+            b'/' if b.get(i + 1) == Some(&b'*') => {
+                let start = i;
+                i += 2;
+                while i < b.len() && !(b[i] == b'*' && b.get(i + 1) == Some(&b'/')) {
+                    i += 1;
+                }
+                i = (i + 2).min(b.len());
+                blank(&mut out, start, i);
+            }
+            b'`' => {
+                i += 1;
+                let start = i;
+                while i < b.len() && b[i] != b'`' {
+                    i += 1;
+                }
+                blank(&mut out, start, i);
+                i += 1;
+            }
+            quote @ (b'"' | b'\'') => {
+                i += 1;
+                let start = i;
+                while i < b.len() && b[i] != quote && b[i] != b'\n' {
+                    i += if b[i] == b'\\' { 2 } else { 1 };
+                }
+                i = i.min(b.len());
+                blank(&mut out, start, i);
+                i += 1;
+            }
+            _ => i += 1,
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// Whether the Go match starting at `at` starts inside a comment or a string, raw string or
+/// rune literal, where it sets nothing (`cookie.Secure = true // cookie.Secure = false`,
+/// `hint := "cookie.Secure = false;"`).
+pub(crate) fn go_match_masked(file: &FileInfo, src: &str, at: usize, cache: &mut GoFile) -> bool {
+    if !go(file) {
+        return false;
+    }
+    let Some(code) = cache
+        .masked
+        .get_or_insert_with(|| go_masked(src))
+        .as_deref()
+    else {
+        return false;
+    };
+    code.as_bytes().get(at).is_some_and(|&b| b == b' ')
+}
+
+#[derive(Default)]
+pub(crate) struct GoFile {
+    masked: Option<Option<String>>,
 }
 
 pub(crate) fn keep_java_input_flow(

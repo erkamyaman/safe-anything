@@ -1194,6 +1194,7 @@ pub fn check(file: &FileInfo, src: &str, include_tests: bool) -> Vec<Finding> {
     let mut redactions: HashMap<usize, LineRedactions> = HashMap::new();
     let mut html_comments: Option<Vec<(usize, usize)>> = None;
     let mut java_file = code::JavaFile::default();
+    let mut go_file = code::GoFile::default();
     for c in RULES.iter() {
         if !(c.rule.files)(file) {
             continue;
@@ -1359,6 +1360,14 @@ pub fn check(file: &FileInfo, src: &str, include_tests: bool) -> Vec<Finding> {
             // A Java jwt-none method name inside a string or comment parses nothing.
             if c.rule.id == "code.jwt-none"
                 && code::java_match_masked(file, src, at, &mut java_file)
+            {
+                pos = next_after_start;
+                continue;
+            }
+            // A Go cookie setting named only in a trailing comment or a string sets nothing;
+            // look again from just after its start so live code later on the line still counts.
+            if c.rule.id == "code.insecure-cookie"
+                && code::go_match_masked(file, src, at, &mut go_file)
             {
                 pos = next_after_start;
                 continue;

@@ -48,3 +48,10 @@ commentedMulti := &http.Cookie{
 commentedComma := &http.Cookie{Secure: true /* Secure: false, */}
 rawStringy := &http.Cookie{Name: `Secure: false`, Secure: true}
 after := &http.Cookie{Secure: false}
+runeDiv := &http.Cookie{MaxAge: 120/'x', Secure: false}
+cookie.Secure = true // cookie.Secure = false
+hint := "cookie.Secure = false;"
+rawHint := `cookie.Secure = false`
+sessionCookie.Secure = false
+/* cookie.Secure = false */ sessionCookie.HttpOnly = false
+hintThenLive := "cookie.Secure = false;"; sessionCookie.Secure = false
