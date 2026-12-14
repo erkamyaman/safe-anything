@@ -34,3 +34,17 @@ multi := &http.Cookie{
 	Name:   "session",
 	Secure: false,
 }
+nested := &http.Cookie{Expires: time.Time{}, Secure: false}
+settings.Secure = false
+compound := &http.Cookie{Secure: false || true, HttpOnly: true}
+commented := &http.Cookie{Secure: true, HttpOnly: true, /* Secure: false */}
+stringy := &http.Cookie{Name: "Secure: false", Secure: true}
+cookie.Secure = false || true
+cookieOpts.HttpOnly = false
+nestedStr := &http.Cookie{Unparsed: []string{"}"}, HttpOnly: false}
+commentedMulti := &http.Cookie{
+	Secure: true, // Secure: false
+}
+commentedComma := &http.Cookie{Secure: true /* Secure: false, */}
+rawStringy := &http.Cookie{Name: `Secure: false`, Secure: true}
+after := &http.Cookie{Secure: false}

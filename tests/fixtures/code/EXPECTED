@@ -400,3 +400,7 @@ api/handler.go:27 code.insecure-cookie
 api/handler.go:28 code.insecure-cookie
 api/handler.go:29 code.insecure-cookie
 api/handler.go:33 code.insecure-cookie
+api/handler.go:37 code.insecure-cookie
+api/handler.go:43 code.insecure-cookie
+api/handler.go:44 code.insecure-cookie
+api/handler.go:50 code.insecure-cookie

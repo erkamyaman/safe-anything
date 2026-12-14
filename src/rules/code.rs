@@ -125,6 +125,18 @@ macro_rules! go_sqli_body {
     };
 }
 
+// One step inside a Go composite literal that is not a brace: an ordinary character, a line or
+// block comment, a lone `/` (division), or a string, raw string or rune literal. Scanning a
+// literal in these steps keeps a field named inside a comment or a string from counting, and a
+// brace inside one from ending the literal early. Each comment and literal step must run to its
+// terminator (the line comment to its newline), so a step cannot stop short inside one and let
+// the field search resume in non-code text.
+macro_rules! go_literal_step {
+    () => {
+        r#"(?:[^{}"'`/]|//[^\n]*(?:\n|\z)|/\*(?:[^*]|\*+[^*/])*\*+/|/[^*/\n]|"(?:\\.|[^"\\\n])*"|`[^`]*`|'(?:\\.|[^'\\\n])*')"#
+    };
+}
+
 macro_rules! dq {
     () => {
         r#"(?:[^"\\\n]|\\.)"#
@@ -1097,15 +1109,31 @@ pub static RULES: &[Rule] = &[
         "A cookie is set without HttpOnly or Secure, so scripts or plain HTTP can read it.",
         "Call setSecure(true), setHttpOnly(true) and setSameSite before adding the cookie to the response."
     ),
-    // Go: `Secure: false` / `HttpOnly: false` inside an `http.Cookie{...}` literal (`[^}]*?`
-    // stays inside the literal, across lines), and `.Secure = false` / `.HttpOnly = false`
-    // assignments on a cookie (or cookie options) built earlier. `== false` comparisons and
-    // `true` values stay quiet.
+    // Go: `Secure: false` / `HttpOnly: false` inside an `http.Cookie{...}` literal, and
+    // `.Secure = false` / `.HttpOnly = false` assignments on a cookie (or cookie options) built
+    // earlier. The literal is scanned in `go_literal_step!` steps plus nested `{...}` groups (two
+    // levels, e.g. `Expires: time.Time{}` or `Unparsed: []string{"}"}`), so a nested closing
+    // brace does not end the search, a field inside a nested literal, a comment or a string does
+    // not count, and the literal's own `}` still stops the match. Assignments count only on a
+    // receiver whose name contains `cookie` (any case), so an unrelated struct's `Secure` field
+    // stays quiet. `false` must be the whole value — followed by a delimiter, a comment or the
+    // end of the line — so `false || true`, `== false` comparisons and `true` values stay quiet.
     rule!(
         "code.insecure-cookie",
         Low,
         go,
-        r"\bhttp\s*\.\s*Cookie\s*\{[^}]*?\b(?:Secure|HttpOnly)\s*:\s*false\b|\.\s*(?:Secure|HttpOnly)\s*=\s*false\b",
+        concat!(
+            r"\bhttp\s*\.\s*Cookie\s*\{",
+            r"(?:",
+            go_literal_step!(),
+            r"|\{(?:",
+            go_literal_step!(),
+            r"|\{(?:",
+            go_literal_step!(),
+            r")*\})*\})*?",
+            r"\b(?:Secure|HttpOnly)\s*:\s*false[ \t]*(?:[,;}\r\n]|//|/\*|\z)",
+            r"|\b\w*(?i:cookie)\w*\s*(?:\[[^\]\n]*\])?\s*\)?\s*\.\s*(?:Secure|HttpOnly)\s*=\s*false[ \t]*(?:[,;}\r\n]|//|/\*|\z)"
+        ),
         None,
         "A cookie is set without HttpOnly or Secure, so scripts or plain HTTP can read it.",
         "Set Secure: true and HttpOnly: true (and SameSite) on the http.Cookie."
