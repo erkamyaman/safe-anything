@@ -1220,6 +1220,7 @@ pub fn check(file: &FileInfo, src: &str, include_tests: bool) -> Vec<Finding> {
     let mut skip: HashMap<usize, Option<usize>> = HashMap::new();
     let mut redactions: HashMap<usize, LineRedactions> = HashMap::new();
     let mut html_comments: Option<Vec<(usize, usize)>> = None;
+    let mut expo_mask: Option<mobile::ExpoMask> = None;
     let mut java_file = code::JavaFile::default();
     for c in RULES.iter() {
         if !(c.rule.files)(file) {
@@ -1260,11 +1261,19 @@ pub fn check(file: &FileInfo, src: &str, include_tests: bool) -> Vec<Finding> {
                 pos = next_after_start;
             }
             let lead = m.as_str().len() - m.as_str().trim_start().len();
-            let at = if lead < m.len() {
+            let mut at = if lead < m.len() {
                 m.start() + lead
             } else {
                 m.start()
             };
+            // An Expo cleartext match may span comment-filled gaps over several lines; the
+            // finding belongs on the key's line.
+            if c.rule.id == "mobile.android-cleartext"
+                && mobile::expo_config(file)
+                && let Some(key_at) = mobile::expo_cleartext_key_at(m.start(), m.as_str())
+            {
+                at = key_at;
+            }
             // A rule that only counts inside a named block: the same line means something else
             // under another one, so a match whose block does not match is no finding at all.
             if let Some(b) = block
@@ -1298,7 +1307,10 @@ pub fn check(file: &FileInfo, src: &str, include_tests: bool) -> Vec<Finding> {
             // An Expo cleartext key inside a string or a comment sets nothing, however much
             // the prose around it looks like an object entry.
             if c.rule.id == "mobile.android-cleartext"
-                && mobile::expo_cleartext_masked(file, src, m.start(), m.as_str())
+                && mobile::expo_config(file)
+                && expo_mask
+                    .get_or_insert_with(|| mobile::ExpoMask::new(src))
+                    .masked(at)
             {
                 pos = next_after_start;
                 continue;

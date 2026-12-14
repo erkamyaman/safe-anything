@@ -512,6 +512,26 @@ fn mobile_gaps_are_detected() {
             "mobile.android-cleartext",
         ),
         (
+            "app.config.js",
+            "export default { android: { /* note */ usesCleartextTraffic: /* enabled */ true } };\n",
+            "mobile.android-cleartext",
+        ),
+        (
+            "app.config.js",
+            "export default { android: { usesCleartextTraffic /* on */ : // yes\n true } };\n",
+            "mobile.android-cleartext",
+        ),
+        (
+            "app.config.js",
+            "const re = /`/g;\nexport default { android: { usesCleartextTraffic: true } };\n",
+            "mobile.android-cleartext",
+        ),
+        (
+            "app.config.js",
+            "export default { android: { /* usesCleartextTraffic */ usesCleartextTraffic: true } };\n",
+            "mobile.android-cleartext",
+        ),
+        (
             "res/xml/config.xml",
             "<base-config cleartextTrafficPermitted=\"true\"/>\n",
             "mobile.android-cleartext",
@@ -624,6 +644,16 @@ fn mobile_false_positive_guards() {
         (
             "app.config.js",
             "/*\n{ usesCleartextTraffic: true }\n*/\nexport default {};\n",
+            "mobile.android-cleartext",
+        ),
+        (
+            "app.config.js",
+            "const re = /{ usesCleartextTraffic: true }/;\nexport default {};\n",
+            "mobile.android-cleartext",
+        ),
+        (
+            "app.config.js",
+            "const half = total / count / 2;\nexport default { android: { usesCleartextTraffic: false } };\n",
             "mobile.android-cleartext",
         ),
         (
