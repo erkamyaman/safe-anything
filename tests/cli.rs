@@ -81,10 +81,10 @@ fn severity_filter_keeps_exactly_the_findings_at_or_above_it() {
     let all = findings(&[&fixture("config"), "--offline", "--json"]);
     assert_eq!(
         LEVELS.map(|l| count_at(&all, l)),
-        [10, 68, 94, 0],
+        [10, 68, 96, 0],
         "findings per level in the config fixture"
     );
-    assert_eq!(all.len(), 172);
+    assert_eq!(all.len(), 174);
     let code = findings(&[&fixture("code"), "--offline", "--json"]);
     assert!(
         count_at(&code, "critical") > 0,
@@ -111,7 +111,7 @@ fn severity_filter_keeps_exactly_the_findings_at_or_above_it() {
         "--severity",
         "high",
     ]);
-    assert_eq!(high.len(), 94);
+    assert_eq!(high.len(), 96);
     assert!(high.iter().all(|f| f["severity"] == "high"));
     let medium = findings(&[
         &fixture("config"),
@@ -126,7 +126,7 @@ fn severity_filter_keeps_exactly_the_findings_at_or_above_it() {
             count_at(&medium, "high"),
             medium.len()
         ),
-        (68, 94, 162)
+        (68, 96, 164)
     );
     let critical = findings(&[
         &fixture("config"),
@@ -287,6 +287,24 @@ fn list_rules_rejects_report_output_flags() {
         assert!(error.contains("cannot be used with"), "{args:?}: {error}");
     }
     assert!(!file.exists(), "--list-rules wrote {}", file.display());
+}
+
+#[test]
+fn list_rules_rejects_an_unknown_fail_on_value() {
+    let out = Command::new(env!("CARGO_BIN_EXE_safe-anything"))
+        .args(["--list-rules", "--fail-on", "bogus"])
+        .env("NO_COLOR", "1")
+        .output()
+        .unwrap();
+    let error = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert_eq!(out.status.code(), Some(2), "{error}");
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert_eq!(stdout, "", "stdout must stay empty: {stdout}");
+    assert!(error.contains("unknown --fail-on"), "{error}");
+    // A valid value still lists the rules and exits 0.
+    let (code, rules) = run(&["--list-rules", "--fail-on", "never"]);
+    assert_eq!(code, 0);
+    assert!(rules.contains("code.debug-enabled"), "{rules}");
 }
 
 #[test]
