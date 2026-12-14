@@ -1325,9 +1325,17 @@ fn standalone_egress_headers(src: &str) -> HashSet<usize> {
 /// Whether the list that opens at `src[open]` holds `want` as a literal element. Strings and
 /// comments are read as HCL reads them, so a commented-out entry does not count, and neither
 /// does a comparison operand: `[for m in var.members : m if m != "allUsers"]` grants nothing.
+/// A string inside a function call or an object is an argument or a value there, not an
+/// element: `[lookup({ allUsers = "user:a@example.com" }, "allUsers", "user:a@example.com")]`
+/// grants the private user the lookup returns. The list also has to be the whole attribute
+/// value: `members = ["allUsers"] == ["allUsers"] ? ["user:a@example.com"] : []` only
+/// compares the list, it does not grant it.
 fn hcl_list_has(src: &str, open: usize, want: &str) -> bool {
     let b = src.as_bytes();
     let mut depth = 0usize;
+    // Parentheses and braces opened inside the list: a literal in there is not an element.
+    let mut nested = 0usize;
+    let mut found = false;
     let mut prev = 0u8;
     let mut j = open;
     while j < b.len() {
@@ -1339,18 +1347,27 @@ fn hcl_list_has(src: &str, open: usize, want: &str) -> bool {
             b']' => {
                 depth -= 1;
                 if depth == 0 {
-                    return false;
+                    return found && hcl_expr_ends_at(src, j + 1);
                 }
                 prev = b']';
+            }
+            b'(' | b'{' => {
+                nested += 1;
+                prev = b[j];
+            }
+            b')' | b'}' => {
+                nested = nested.saturating_sub(1);
+                prev = b[j];
             }
             b'"' => {
                 let end = hcl_string_end(b, j);
                 if b.get(end) == Some(&b'"')
                     && &src[j + 1..end] == want
+                    && nested == 0
                     && matches!(prev, b'[' | b',')
                     && matches!(hcl_next_sig(src, end + 1), Some(b',' | b']'))
                 {
-                    return true;
+                    found = true;
                 }
                 prev = b'"';
                 j = end;
@@ -1408,7 +1425,16 @@ fn hcl_string_ends_expr(src: &str, open: usize) -> bool {
     if b.get(end) != Some(&b'"') {
         return false;
     }
-    let mut j = end + 1;
+    hcl_expr_ends_at(src, end + 1)
+}
+
+/// Whether the expression that ends just before `from` is the whole attribute value: only
+/// spaces, a block comment, and then the end of the line, the closing brace of the block, a
+/// line comment, or the end of the file may follow. An operator (`==`, `?`, ...) means the
+/// value is only an operand of a larger expression.
+fn hcl_expr_ends_at(src: &str, from: usize) -> bool {
+    let b = src.as_bytes();
+    let mut j = from;
     while j < b.len() {
         match b[j] {
             b' ' | b'\t' | b'\r' => j += 1,
@@ -2088,6 +2114,19 @@ mod tests {
             ),
             (r#"x = ["a"] y = ["0.0.0.0/0"]"#, false),
             (r#"x = ["unclosed"#, false),
+            // A function argument or an object value is not a list element.
+            (
+                r#"x = [lookup({ open = "10.0.0.0/8" }, "0.0.0.0/0", "10.0.0.0/8")]"#,
+                false,
+            ),
+            (r#"x = [{ cidrs = ["0.0.0.0/0"] }]"#, false),
+            // The list has to be the whole attribute value, not a comparison operand.
+            (
+                r#"x = ["0.0.0.0/0"] == ["0.0.0.0/0"] ? ["10.0.0.0/8"] : ["10.0.0.0/8"]"#,
+                false,
+            ),
+            (r#"x = ["0.0.0.0/0"] # open"#, true),
+            ("x = [\"0.0.0.0/0\"] }", true),
         ] {
             let open = src.find('[').unwrap();
             assert_eq!(hcl_list_has(src, open, "0.0.0.0/0"), want, "{src}");
