@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Config: `config.remote-script` now also reports a download piped to `dash`, `ksh` or `node`,
+  matching `agent.remote-script`. A look-alike such as `dashboard-cli` stays quiet
+  (#502 by @kanalia7355).
 - MCP: `scan` refuses an explicit `null` for `offline` or `include_tests` instead of reading it as
   `false`, so `offline: null` no longer turns the dependency lookup on. A server started with
   `mcp --offline` still scans offline whatever the flag says (#392 by @Manoj7ar).
