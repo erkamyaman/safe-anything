@@ -421,11 +421,16 @@ api/views.py:96 code.debug-enabled
 api/views.py:97 code.debug-enabled
 api/downloads_controller.rb:18 code.command-injection
 api/views.py:101 code.path-traversal
+api/views.py:114 code.unsafe-deserialization
+api/views.py:115 code.unsafe-deserialization
+api/views.py:116 code.unsafe-deserialization
 web/app.js:113 code.xss-inner-html
+web/app.js:117 code.weak-cipher
 api/index.php:27 code.unsafe-deserialization
 api/users_controller.rb:13 code.eval
 api/users_controller.rb:14 code.eval
 api/users_controller.rb:15 code.jwt-none
+api/users_controller.rb:16 code.unsafe-deserialization
 api/handler.go:27 code.tls-verify-off
 api/random_tokens.php:2 code.insecure-random
 api/random_tokens.php:3 code.insecure-random

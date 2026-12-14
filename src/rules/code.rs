@@ -1106,7 +1106,7 @@ pub static RULES: &[Rule] = &[
         "code.weak-cipher",
         Medium,
         code,
-        r#"Cipher\.getInstance\(\s*"(?:DES|RC4|DESede|AES"|[^"]*/ECB/)|\b(?:DES|DES3|ARC2|ARC4|Blowfish)\.new\(|\balgorithms\.(?:TripleDES|ARC4|Blowfish)\s*\(|\bMODE_ECB\b|\bmodes\.ECB\s*\(|createCipheriv\(\s*['"](?:des|rc4|aes-\d+-ecb)"#,
+        r#"Cipher\.getInstance\(\s*"(?:DES|RC4|DESede|AES"|[^"]*/ECB/)|\b(?:DES|DES3|ARC2|ARC4|Blowfish)\.new\(|\balgorithms\.(?:TripleDES|ARC4|Blowfish)\s*\(|\bMODE_ECB\b|\bmodes\.ECB\s*\(|createCipheriv\(\s*['"](?:des|rc4|aes-\d+-ecb)|\bCryptoJS\.(?:DES|TripleDES|RC4)\.|\bCryptoJS\.mode\.ECB\b"#,
         None,
         "A weak cipher or ECB mode is used; ECB leaks patterns and DES/RC4 are broken.",
         "Use AES-GCM or ChaCha20-Poly1305 with a random nonce."
@@ -1462,7 +1462,7 @@ pub static RULES: &[Rule] = &[
         "code.unsafe-deserialization",
         High,
         py,
-        r"\b(?:pickle|dill|cloudpickle)\.loads?\s*\(|\bpickle\.Unpickler\s*\(|\bjsonpickle\.decode\s*\(|\byaml\.unsafe_load\s*\(|\bmarshal\.loads?\s*\(",
+        r"\b(?:pickle|dill|cloudpickle)\.loads?\s*\(|\bpickle\.Unpickler\s*\(|\bjsonpickle\.decode\s*\(|\byaml\.unsafe_load\s*\(|\bmarshal\.loads?\s*\(|\b(?:pd|pandas)\.read_pickle\s*\(|\bjoblib\.load\s*\(|\b(?:np|numpy)\.load\s*\([^)\n]*\ballow_pickle\s*=\s*True\b",
         None,
         DESER_MSG,
         DESER_FIX
@@ -1519,7 +1519,7 @@ pub static RULES: &[Rule] = &[
         "code.unsafe-deserialization",
         High,
         rb,
-        r"\bMarshal\.load\s*\(|\bMarshal\.restore\s*\(|\bYAML\.load\s*\(|\bYAML\.unsafe_load\s*\(",
+        r"\bMarshal\.load\s*\(|\bMarshal\.restore\s*\(|\b(?:YAML|Psych)\.load\s*\(|\b(?:YAML|Psych)\.unsafe_load\s*\(",
         // No safe_load exception: the pattern never matches YAML.safe_load,
         // so keeping it here only let a safe call on the same line hide an
         // unsafe one. permitted_classes stays: YAML.load with an allow list

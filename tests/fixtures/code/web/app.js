@@ -114,3 +114,5 @@ el.insertAdjacentHTML("beforeend", userInput);
 el.insertAdjacentHTML("beforeend", DOMPurify.sanitize(userInput));
 el.insertAdjacentHTML("beforeend", "<b>static</b>");
 setTimeout("run(" + x + ")", 100);
+const sealed = CryptoJS.DES.encrypt(msg, key);
+const boxed = CryptoJS.AES.encrypt(msg, key, { mode: CryptoJS.mode.CBC });

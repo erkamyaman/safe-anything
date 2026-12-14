@@ -3,6 +3,12 @@
 ## Unreleased
 
 - Code: `code.sql-grant-all` now also reports SQL Server logins added to the `sysadmin` server role, through `ALTER SERVER ROLE sysadmin ADD MEMBER` or `sp_addsrvrolemember`, which grants every privilege on the server. Other server roles and `DROP MEMBER` stay quiet (#601).
+- Code: `code.weak-cipher` now also reports crypto-js `CryptoJS.DES`, `CryptoJS.TripleDES`,
+  `CryptoJS.RC4` and `CryptoJS.mode.ECB` (#588 by @Moaz-Khur).
+- Code: `code.unsafe-deserialization` now also reports `pandas.read_pickle`, `joblib.load`, and
+  `numpy.load` with `allow_pickle=True`, which all read pickle data (#578 by @Moaz-Khur).
+- Code: `code.unsafe-deserialization` now also reports Ruby's `Psych.load` and `Psych.unsafe_load`,
+  the same calls as `YAML.load` and `YAML.unsafe_load` (#571 by @Moaz-Khur).
 - Code: `code.unsafe-deserialization` now also reports C#'s `SoapFormatter`, `LosFormatter` and
   `ObjectStateFormatter`, like `BinaryFormatter` (#569 by @Moaz-Khur).
 - Code: `code.weak-hash` now also reports Java's Apache Commons Codec `DigestUtils.md5`, `md5Hex`,

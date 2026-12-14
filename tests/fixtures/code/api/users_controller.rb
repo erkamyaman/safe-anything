@@ -13,3 +13,6 @@ msg = "selected\n#{n} files from #{dir}"
 eval params[:expr]
 User.class_eval("def #{params[:name]}; end")
 JWT.decode(token, nil, false)
+obj = Psych.unsafe_load(data)
+cfg = Psych.safe_load(data)
+opts = Psych.load(data, permitted_classes: [Symbol])
