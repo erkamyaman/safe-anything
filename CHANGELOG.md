@@ -5,6 +5,23 @@
 - Mobile: `mobile.android-cleartext` now also reads Expo's `app.json`, `app.config.js` and
   `app.config.ts`, and reports `usesCleartextTraffic` (quoted key or not) set to `true`, as the
   `expo-build-properties` plugin writes it into the manifest. `false` stays quiet (#600).
+- Code: `code.xss-reflected` now also reports Python request input put into HTML with `%` or
+  `.format(` in a Flask `return` or in `HttpResponse(` / `make_response(` / `Response(`, like the
+  f-string and `+` forms; a value passed through `escape(...)` first stays quiet (#585 by @jay23606).
+- CLI: `--list-rules` now refuses an unknown `--fail-on` value with the same
+  `unknown --fail-on` error and exit 2 a scan gets, instead of listing the rules;
+  a valid value still lists them (#592 by @Jackzigen).
+- Code: `code.tls-verify-off` now also reports Java's `NoopHostnameVerifier` (`.INSTANCE` or `new`)
+  and `ALLOW_ALL_HOSTNAME_VERIFIER`, which accept a certificate for any host name. The import and
+  `DefaultHostnameVerifier` stay quiet (#577 by @jay23606).
+- Code: `code.ssrf` now also reports a request value passed to Python's `requests.patch`,
+  `requests.delete`, `requests.options` and `httpx.put`, `httpx.patch`, `httpx.delete`,
+  `httpx.head` and `httpx.options`, which were missed like `requests.get` (#587 by @jay23606).
+- Code: `code.insecure-cookie` now also reports C#'s `HttpOnly = false`, `Secure = false` on a
+  cookie (`new CookieOptions { Secure = false }`) and `CookieSecurePolicy.None` (#616 by @cykaan).
+- Code: `code.tls-verify-off` now also reports aiohttp's `ssl=False` on a request or a
+  `TCPConnector` (and the older `verify_ssl=False`) and urllib3's `cert_reqs="CERT_NONE"`. A
+  bare `ssl=False` elsewhere, such as a database driver's, stays quiet (#615 by @cykaan).
 - Code: `code.eval` now also reports `setTimeout` and `setInterval` called with a string built
   from a value (`setTimeout("show(" + id + ")", 100)`, a template with `${...}`), which the
   browser compiles and runs like `eval`. A function, or a fixed string, stays quiet (#580 by @cykaan).

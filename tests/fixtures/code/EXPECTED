@@ -16,6 +16,9 @@ api/Servlet.java:3 code.insecure-random
 api/Session.java:2 code.insecure-random
 api/UserRepo.java:10 code.insecure-cookie
 api/UserRepo.java:22 code.insecure-cookie
+api/UserRepo.java:24 code.tls-verify-off
+api/UserRepo.java:25 code.tls-verify-off
+api/UserRepo.java:26 code.tls-verify-off
 api/UserRepo.java:14 code.command-injection
 api/UserRepo.java:16 code.command-injection
 api/UserRepo.java:18 code.weak-cipher
@@ -393,6 +396,7 @@ api/greet.py:7 code.xss-reflected
 api/greet.py:11 code.xss-reflected
 api/greet.py:15 code.xss-reflected
 api/greet.py:27 code.xss-reflected
+api/greet.py:31 code.xss-reflected
 api/download.php:2 code.path-traversal
 api/download.php:3 code.path-traversal
 api/download.php:4 code.path-traversal
@@ -444,3 +448,19 @@ web/timers.js:1 code.eval
 web/timers.js:2 code.eval
 web/timers.js:3 code.eval
 web/app.js:116 code.eval
+api/tls_clients.py:4 code.tls-verify-off
+api/tls_clients.py:5 code.tls-verify-off
+api/tls_clients.py:6 code.tls-verify-off
+api/tls_clients.py:7 code.tls-verify-off
+api/Cookies.cs:1 code.insecure-cookie
+api/Cookies.cs:2 code.insecure-cookie
+api/Cookies.cs:3 code.insecure-cookie
+api/Cookies.cs:4 code.insecure-cookie
+api/views.py:104 code.ssrf
+api/views.py:105 code.ssrf
+api/views.py:106 code.ssrf
+api/views.py:107 code.ssrf
+api/views.py:108 code.ssrf
+api/views.py:109 code.ssrf
+api/views.py:110 code.ssrf
+api/views.py:111 code.ssrf
