@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Mobile: `mobile.android-debuggable` now also reads `build.gradle` and `build.gradle.kts`, reporting `debuggable true`, `debuggable = true` and `isDebuggable = true` inside a `release` build type, which ships a debuggable APK. The same line in a `debug` build type stays quiet, and the manifest check is unchanged (#500).
 - MCP: `scan` refuses an explicit `null` for `offline` or `include_tests` instead of reading it as
   `false`, so `offline: null` no longer turns the dependency lookup on. A server started with
   `mcp --offline` still scans offline whatever the flag says (#392 by @Manoj7ar).
