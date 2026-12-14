@@ -163,3 +163,4 @@ docker-compose.yml:54 config.docker-socket-mount
 docker-compose.yml:56 config.docker-socket-mount
 k8s/deploy.yaml:10 config.docker-socket-mount
 k8s/deploy.yaml:18 config.docker-socket-mount
+k8s/deploy.yaml:22 config.docker-socket-mount
