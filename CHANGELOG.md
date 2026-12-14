@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- CLI: an empty `NO_COLOR=` no longer turns terminal colors off; only a present, non-empty
+  `NO_COLOR` does, as no-color.org specifies (#497 by @kanalia7355).
+
 - MCP: `scan` refuses an explicit `null` for `offline` or `include_tests` instead of reading it as
   `false`, so `offline: null` no longer turns the dependency lookup on. A server started with
   `mcp --offline` still scans offline whatever the flag says (#392 by @Manoj7ar).
