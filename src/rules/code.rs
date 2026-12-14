@@ -1216,6 +1216,23 @@ pub static RULES: &[Rule] = &[
         "CORS allows every origin. Fine for public data; risky for anything behind a login.",
         "List the origins that may call the API instead of *."
     ),
+    // PHP: `rand()`, `mt_rand()`, `uniqid()`, `lcg_value()` and `str_shuffle()` are not made for
+    // secrets (`$resetToken = mt_rand(100000, 999999)`, `'otp' => rand()`,
+    // `$config['csrf_token'] = rand()`); `random_int()` and `random_bytes()` are, and `array_rand`
+    // is another name. PHP function names ignore case. The call must sit in the same statement as
+    // the name and before the next `=>`, so `$token = random_bytes(32); $n = rand();` and
+    // `['token' => random_bytes(32), 'count' => rand()]` stay quiet.
+    rule!(
+        "code.insecure-random",
+        Medium,
+        php,
+        r#"(?:(?:\b|_)(?i:token|secret|password|nonce|salt|session|otp|api_?key)|[a-z](?:Token|Secret|Password|Nonce|Salt|Session|Otp|Key))\w*['"]?\]?\s*(?:=>?|:)(?:[^;=\n]|=[^>\n])*\b(?i:mt_rand|rand|uniqid|lcg_value|str_shuffle)\s*\("#,
+        Some(
+            r#"^\w*?(?:_(?i:count|len|length|size|timeout|delay|ttl|interval|retries|attempts|limit|index|idx|expiry|expires|lifetime|duration|seconds|secs|minutes|hours|days)|[a-z](?:Count|Len|Length|Size|Timeout|Delay|Ttl|TTL|Interval|Retries|Attempts|Limit|Index|Idx|Expiry|Expires|Lifetime|Duration|Seconds|Secs|Minutes|Hours|Days))['"]?\]?\s*[:=]"#
+        ),
+        "A secret value is made with a non-cryptographic random generator, which can be predicted.",
+        "Use random_int() or random_bytes() for tokens, keys and session values."
+    ),
     rule!(
         "code.insecure-random",
         Medium,
@@ -1226,6 +1243,20 @@ pub static RULES: &[Rule] = &[
         ),
         "A secret value is made with a non-cryptographic random generator, which can be predicted.",
         "Use crypto.randomUUID() / crypto.getRandomValues() in JS, or the secrets module in Python."
+    ),
+    // Ruby: `rand`, `Kernel.rand` and `Random.rand` / `Random.new` are not made for secrets
+    // (`reset_token = rand(36**8).to_s(36)`, `otp: Random.rand(1_000_000)`); `SecureRandom` is,
+    // and a method named `rand` on another object (`gen.rand`) is not Kernel's.
+    rule!(
+        "code.insecure-random",
+        Medium,
+        rb,
+        r#"(?:(?:\b|_)(?i:token|secret|password|nonce|salt|session|otp|api_?key)|[a-z](?:Token|Secret|Password|Nonce|Salt|Session|Otp|Key))\w*\s*[:=][^\n]*(?:(?:^|[^.:\w])rand\b|\b(?:Kernel\.rand|Random\.(?:rand|new))\b)"#,
+        Some(
+            r#"^\w*?(?:_(?i:count|len|length|size|timeout|delay|ttl|interval|retries|attempts|limit|index|idx|expiry|expires|lifetime|duration|seconds|secs|minutes|hours|days)|[a-z](?:Count|Len|Length|Size|Timeout|Delay|Ttl|TTL|Interval|Retries|Attempts|Limit|Index|Idx|Expiry|Expires|Lifetime|Duration|Seconds|Secs|Minutes|Hours|Days))\s*[:=]"#
+        ),
+        "A secret value is made with a non-cryptographic random generator, which can be predicted.",
+        "Use SecureRandom (SecureRandom.hex, SecureRandom.urlsafe_base64) for tokens, keys and session values."
     ),
     // Java: the value is often made on one line and named on the next
     // (`float r = new Random().nextFloat(); String rememberMeKey = ...`), so a secret-like name
@@ -1238,6 +1269,19 @@ pub static RULES: &[Rule] = &[
         None,
         "A secret value is made with a non-cryptographic random generator, which can be predicted.",
         "Use java.security.SecureRandom for tokens, keys and session values."
+    ),
+    // C#: `System.Random` (and `Random.Shared`) is not made for secrets either; as in Java the
+    // value is often made on one line and named on the next, so a secret-like name assigned within
+    // the next 200 characters counts, or one assigned on the same line. `RandomNumberGenerator` is
+    // the safe one.
+    rule!(
+        "code.insecure-random",
+        Medium,
+        cs,
+        r"(?:\bnew\s+(?:System\.)?Random\s*\([^)]*\)|\bRandom\.Shared\b)[\s\S]{0,200}?(?:(?:\b|_)(?i:token|secret|password|passwd|nonce|salt|session|otp|csrf|api_?key)|[a-z](?:Token|Secret|Password|Nonce|Salt|Session|Otp|Key|Csrf))\w*\s*=[^=>]|(?:(?:\b|_)(?i:token|secret|password|passwd|nonce|salt|session|otp|csrf|api_?key)|[a-z](?:Token|Secret|Password|Nonce|Salt|Session|Otp|Key|Csrf))\w*\s*=[^=>;\n][^;\n]*(?:\bnew\s+(?:System\.)?Random\s*\(|\bRandom\.Shared\b)",
+        None,
+        "A secret value is made with a non-cryptographic random generator, which can be predicted.",
+        "Use System.Security.Cryptography.RandomNumberGenerator for tokens, keys and session values."
     ),
     rule!(
         "code.debug-enabled",
