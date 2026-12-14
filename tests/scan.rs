@@ -82,6 +82,21 @@ fn putty_key_is_reported() {
         );
     }
 
+    let line = "Q7mZ2xK9pL4vR8tN".repeat(4);
+    let rsa = [
+        "PuTTY-User-Key-File-3: ssh-rsa\nEncryption: aes256-cbc\nComment: rsa-key\nPublic-Lines: 6\n",
+        &format!("{line}\n").repeat(6),
+        "Key-Derivation: Argon2id\nArgon2-Memory: 8192\nArgon2-Passes: 13\n",
+        "Argon2-Parallelism: 1\nArgon2-Salt: 0123456789abcdef\nPrivate-Lines: 14\n",
+        &format!("{line}\n").repeat(14),
+    ]
+    .concat();
+    let found = scan_inline("putty-rsa", "deploy.ppk", &rsa);
+    assert!(
+        found.contains("deploy.ppk:1 secret.private-key"),
+        "RSA PuTTY key with Argon2 header lines missed: {found:#?}"
+    );
+
     // A PuTTY header with no `Private-Lines:` has no private part, so it stays quiet.
     let public_only = concat!(
         "PuTTY-User-Key-File-3: ssh-ed25519\n",
