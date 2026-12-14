@@ -261,6 +261,7 @@ api/Users.cs:16 code.tls-verify-off
 api/handler.go:22 code.weak-hash
 api/handler.go:23 code.weak-hash
 api/handler.go:25 code.weak-hash
+api/handler.go:26 code.insecure-cookie
 api/hash.rb:1 code.weak-hash
 api/hash.rb:2 code.weak-hash
 api/views.py:55 code.tls-verify-off
@@ -395,3 +396,8 @@ api/downloads_controller.rb:3 code.path-traversal
 api/downloads_controller.rb:7 code.path-traversal
 web/app.js:111 code.jwt-none
 web/app.js:112 code.eval
+api/views.py:100 code.command-injection
+api/views.py:96 code.debug-enabled
+api/views.py:97 code.debug-enabled
+api/downloads_controller.rb:18 code.command-injection
+api/views.py:101 code.path-traversal
