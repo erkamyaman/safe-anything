@@ -61,3 +61,30 @@ c.HttpOnly = true
 settings.HttpOnly = false
 d := http.Cookie{Name: "session", Secure: true, HttpOnly: true}
 d.HttpOnly = false
+func grouped(a, b *http.Cookie) {
+	a.Secure = false
+	b.HttpOnly = false
+}
+var e, f http.Cookie
+e.Secure = false
+f.Secure = false
+func other() {
+	g := &http.Cookie{Secure: true}
+	g.Secure = false
+}
+g.Secure = false
+sé := &http.Cookie{Secure: true}
+sé.Secure = false
+é.Secure = false
+func shadow() {
+	h := &http.Cookie{Secure: true}
+	{
+		h := settings
+		h.Secure = false
+	}
+	h.Secure = false
+}
+func paramShadow(i *http.Cookie) {
+	i.Secure = false
+}
+i.Secure = false

@@ -2411,25 +2411,542 @@ pub(crate) fn go_match_masked(file: &FileInfo, src: &str, at: usize, cache: &mut
 #[derive(Default)]
 pub(crate) struct GoFile {
     masked: Option<Option<String>>,
-    cookie_bindings: Option<Vec<(usize, String)>>,
+    cookie_bindings: Option<Vec<GoBinding>>,
 }
 
-// A name bound to an `http.Cookie`: assigned a literal or `new(http.Cookie)`
-// (`c := &http.Cookie{...}`, `c = http.Cookie{...}`), or declared with the type
-// (`var c *http.Cookie`, a `c http.Cookie` parameter).
-static GO_COOKIE_BINDING: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"\b([A-Za-z_]\w*)\s*(?::=|=)\s*(?:&\s*)?http\s*\.\s*Cookie\s*\{|\b([A-Za-z_]\w*)\s*(?::=|=)\s*new\s*\(\s*http\s*\.\s*Cookie\s*\)|(?:\bvar\s+|[(,]\s*)([A-Za-z_]\w*)\s+\*?\s*http\s*\.\s*Cookie\b",
-    )
-    .expect("go cookie binding regex")
+/// One Go name declaration that decides whether a `.Secure = false` receiver is a
+/// cookie: `cookie` when the name is bound to an `http.Cookie`, otherwise a plain
+/// declaration that shadows any outer cookie binding of the same name. `scope` is
+/// the byte range where the declaration is visible and `depth` its brace nesting,
+/// so the innermost visible declaration of a name wins.
+struct GoBinding {
+    pos: usize,
+    name: String,
+    scope: (usize, usize),
+    depth: usize,
+    cookie: bool,
+}
+
+// A Go identifier, Unicode letters included (`sé` is a valid name).
+const GO_NAME: &str = r"[^\W\d]\w*";
+
+// A name assigned an `http.Cookie` literal or `new(http.Cookie)`
+// (`c := &http.Cookie{...}`, `c = http.Cookie{...}`).
+static GO_COOKIE_ASSIGN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(
+        r"\b({GO_NAME})\s*(?::=|=)\s*(?:&\s*)?http\s*\.\s*Cookie\s*\{{|\b({GO_NAME})\s*(?::=|=)\s*new\s*\(\s*http\s*\.\s*Cookie\s*\)"
+    ))
+    .expect("go cookie assign regex")
 });
 
+// `var c *http.Cookie`, `var a, b http.Cookie`, `var c = ...`: every name in the
+// list is declared; the type after the list says whether they are cookies.
+static GO_VAR_DECL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(r"\bvar\s+({GO_NAME}(?:\s*,\s*{GO_NAME})*)")).expect("go var decl regex")
+});
+
+// A declaration at the start of a line, as inside a `var ( ... )` block, a struct
+// type or a multi-line parameter list: `a, b http.Cookie`, `c Settings`.
+static GO_LINE_DECL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(
+        r"(?m)^[ \t]*({GO_NAME}(?:\s*,\s*{GO_NAME})*)[ \t]+(\*?[ \t]*http[ \t]*\.[ \t]*Cookie\b|[^\W\d])"
+    ))
+    .expect("go line decl regex")
+});
+
+// A short declaration `c := ...`, `a, b := ...`: a shadowing declaration unless
+// the value is an `http.Cookie` (handled by `GO_COOKIE_ASSIGN`).
+static GO_SHORT_DECL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(r"({GO_NAME}(?:\s*,\s*{GO_NAME})*)\s*:=")).expect("go short decl regex")
+});
+
+static GO_IDENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(GO_NAME).expect("go ident regex"));
+
+static GO_FUNC: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bfunc\b").expect("go func regex"));
+
+/// Brace blocks in the masked source as `(start, end, depth)`, `end` just past
+/// the closing brace. Strings and comments are already blanked, so every brace
+/// left is code.
+fn go_brace_intervals(code: &str) -> Vec<(usize, usize, usize)> {
+    let mut stack: Vec<(usize, usize)> = Vec::new();
+    let mut intervals = Vec::new();
+    for (i, b) in code.bytes().enumerate() {
+        match b {
+            b'{' => stack.push((i, stack.len() + 1)),
+            b'}' => {
+                if let Some((start, depth)) = stack.pop() {
+                    intervals.push((start, i + 1, depth));
+                }
+            }
+            _ => {}
+        }
+    }
+    for (start, depth) in stack {
+        intervals.push((start, code.len(), depth));
+    }
+    intervals
+}
+
+/// The scope a declaration at `pos` is visible in: the innermost brace block
+/// containing it, or the whole file at package level.
+fn go_decl_scope(
+    intervals: &[(usize, usize, usize)],
+    code_len: usize,
+    pos: usize,
+) -> ((usize, usize), usize) {
+    intervals
+        .iter()
+        .filter(|(start, end, _)| *start < pos && pos < *end)
+        .min_by_key(|(start, end, _)| end - start)
+        .map(|(start, end, depth)| ((*start, *end), *depth))
+        .unwrap_or(((0, code_len), 0))
+}
+
+/// The word ending just before `at` on the same line, if any.
+fn go_prev_word(code: &str, at: usize) -> &str {
+    let bytes = code.as_bytes();
+    let mut end = at;
+    while end > 0 && (bytes[end - 1] == b' ' || bytes[end - 1] == b'\t') {
+        end -= 1;
+    }
+    let mut start = end;
+    while start > 0 {
+        let c = code[..start].chars().next_back().unwrap();
+        if c.is_alphanumeric() || c == '_' {
+            start -= c.len_utf8();
+        } else {
+            break;
+        }
+    }
+    &code[start..end]
+}
+
+/// The scope of a declaration in an `if` / `for` / `switch` header
+/// (`if c := &http.Cookie{}; ... { ... }`): from the declaration to the end of
+/// the statement's block, `else` branches included, so the name does not leak
+/// past the statement. `None` when no block follows.
+fn go_statement_scope(
+    code: &str,
+    intervals: &[(usize, usize, usize)],
+    decl: usize,
+) -> Option<((usize, usize), usize)> {
+    let bytes = code.as_bytes();
+    // The body brace: the first depth-0 `{` that is not a composite literal in
+    // the header. Literals sit before the header's first `;` (a literal in the
+    // condition itself must be parenthesized) or hug their type (`[]int{...}`
+    // in a `range` clause); the body brace follows a space or the `;`.
+    let mut i = decl;
+    let mut depth = 0i32;
+    let mut seen_semicolon = false;
+    let body = loop {
+        if i >= bytes.len() {
+            return None;
+        }
+        match bytes[i] {
+            b'(' | b'[' => depth += 1,
+            b')' | b']' => depth -= 1,
+            b';' if depth == 0 => seen_semicolon = true,
+            b'{' if depth == 0 => {
+                let literal = !seen_semicolon
+                    && i > 0
+                    && (bytes[i - 1] == b']'
+                        || bytes[i - 1] == b'}'
+                        || bytes[i - 1].is_ascii_alphanumeric()
+                        || bytes[i - 1] == b'_');
+                let (start, end, block_depth) = intervals
+                    .iter()
+                    .find(|(start, _, _)| *start == i)
+                    .copied()
+                    .unwrap_or((i, code.len(), 1));
+                if literal {
+                    i = end;
+                    continue;
+                }
+                break (start, end, block_depth);
+            }
+            _ => {}
+        }
+        i += 1;
+    };
+    // An init declaration stays visible in `else` / `else if` branches.
+    let mut end = body.1;
+    loop {
+        let mut j = end;
+        while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+            j += 1;
+        }
+        if !code[j..].starts_with("else")
+            || code[j + 4..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
+        {
+            break;
+        }
+        // The branch block is the next depth-0 brace that is not a literal in
+        // an `else if` header, found the same way as the first body.
+        match go_statement_scope(code, intervals, j + 4) {
+            Some(((_, branch_end), _)) => end = branch_end,
+            None => break,
+        }
+    }
+    Some(((decl, end), body.2))
+}
+
+/// The scope for a declaration whose match starts at `decl` and whose name is at
+/// `pos`: the statement scope for an `if` / `for` / `switch` header declaration,
+/// otherwise the enclosing brace block.
+fn go_binding_scope(
+    code: &str,
+    intervals: &[(usize, usize, usize)],
+    decl: usize,
+    pos: usize,
+) -> ((usize, usize), usize) {
+    if matches!(go_prev_word(code, decl), "if" | "for" | "switch")
+        && let Some(scope) = go_statement_scope(code, intervals, decl)
+    {
+        return scope;
+    }
+    go_decl_scope(intervals, code.len(), pos)
+}
+
+fn go_skip_ws(code: &str, mut i: usize) -> usize {
+    while i < code.len() && code.as_bytes()[i].is_ascii_whitespace() {
+        i += 1;
+    }
+    i
+}
+
+/// The identifier starting at `i`, as `(start, end)`.
+fn go_ident_at(code: &str, i: usize) -> Option<(usize, usize)> {
+    let mut chars = code[i..].char_indices();
+    let (_, first) = chars.next()?;
+    if !(first.is_alphabetic() || first == '_') {
+        return None;
+    }
+    let mut end = i + first.len_utf8();
+    for (off, c) in chars {
+        if c.is_alphanumeric() || c == '_' {
+            end = i + off + c.len_utf8();
+        } else {
+            break;
+        }
+    }
+    Some((i, end))
+}
+
+/// Just past the delimiter matching the one at `open`.
+fn go_matching(code: &str, open: usize, open_b: u8, close_b: u8) -> Option<usize> {
+    let mut depth = 0i32;
+    for (i, b) in code.bytes().enumerate().skip(open) {
+        if b == open_b {
+            depth += 1;
+        } else if b == close_b {
+            depth -= 1;
+            if depth == 0 {
+                return Some(i + 1);
+            }
+        }
+    }
+    None
+}
+
+/// Whether a parameter type is exactly `http.Cookie` or `*http.Cookie`.
+fn go_cookie_type(ty: &str) -> bool {
+    let compact: String = ty.chars().filter(|c| !c.is_whitespace()).collect();
+    compact == "http.Cookie" || compact == "*http.Cookie"
+}
+
+/// Whether the text starts with an `http.Cookie` / `*http.Cookie` type, as
+/// after a `var` name list (`var a, b *http.Cookie`).
+fn go_cookie_type_prefix(rest: &str) -> bool {
+    let rest = rest.trim_start();
+    let rest = rest.strip_prefix('*').map(str::trim_start).unwrap_or(rest);
+    let Some(rest) = rest.strip_prefix("http") else {
+        return false;
+    };
+    let Some(rest) = rest.trim_start().strip_prefix('.') else {
+        return false;
+    };
+    let Some(rest) = rest.trim_start().strip_prefix("Cookie") else {
+        return false;
+    };
+    !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_')
+}
+
+/// The names declared by a parameter / receiver / result / type-parameter list
+/// between `start` and `end`, each with whether its type is `http.Cookie`.
+/// Grouped names share the type of the segment that carries one
+/// (`a, b *http.Cookie`); a bare segment before it is another grouped name,
+/// while an all-bare list is unnamed types and declares nothing.
+fn go_param_names(code: &str, start: usize, end: usize) -> Vec<(usize, String, bool)> {
+    // Split on top-level commas.
+    let bytes = code.as_bytes();
+    let mut segments = Vec::new();
+    let mut depth = 0i32;
+    let mut seg_start = start;
+    for (i, &byte) in bytes.iter().enumerate().take(end).skip(start) {
+        match byte {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b',' if depth == 0 => {
+                segments.push((seg_start, i));
+                seg_start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    segments.push((seg_start, end));
+
+    let mut names = Vec::new();
+    let mut pending: Vec<(usize, String)> = Vec::new();
+    for (seg_start, seg_end) in segments {
+        let seg = &code[seg_start..seg_end];
+        let trimmed = seg.trim_start();
+        let offset = seg_start + (seg.len() - trimmed.len());
+        let Some((name_start, name_end)) = go_ident_at(code, offset) else {
+            pending.clear(); // an unnamed type segment
+            continue;
+        };
+        let rest = code[name_end..seg_end].trim();
+        if rest.is_empty() {
+            pending.push((name_start, code[name_start..name_end].to_string()));
+        } else if rest.starts_with('.') && !rest.starts_with("...") {
+            pending.clear(); // a qualified unnamed type, `http.Cookie`
+        } else {
+            let cookie = go_cookie_type(rest);
+            for (pos, name) in pending.drain(..) {
+                names.push((pos, name, cookie));
+            }
+            names.push((name_start, code[name_start..name_end].to_string(), cookie));
+        }
+    }
+    names
+}
+
+/// Declarations from every `func` signature in the file: receiver, type
+/// parameters, parameters and named results, each visible in the function body
+/// only, so a parameter of one function never binds a name in another. A
+/// signature without a body (a func type) declares names visible nowhere.
+fn go_func_bindings(code: &str, intervals: &[(usize, usize, usize)]) -> Vec<GoBinding> {
+    let bytes = code.as_bytes();
+    let mut bindings = Vec::new();
+    for m in GO_FUNC.find_iter(code) {
+        let mut i = go_skip_ws(code, m.end());
+        let mut declared: Vec<(usize, String, bool)> = Vec::new();
+        // Receiver or parameters: `func (s S) Name(...)`, `func(...)`,
+        // `func Name(...)`, `func Name[T any](...)`.
+        if bytes.get(i) == Some(&b'(') {
+            let Some(close) = go_matching(code, i, b'(', b')') else {
+                continue;
+            };
+            let j = go_skip_ws(code, close);
+            if let Some((_, name_end)) = go_ident_at(code, j) {
+                declared.extend(go_param_names(code, i + 1, close - 1));
+                i = go_skip_ws(code, name_end);
+            }
+        } else if let Some((_, name_end)) = go_ident_at(code, i) {
+            i = go_skip_ws(code, name_end);
+            if bytes.get(i) == Some(&b'[') {
+                let Some(close) = go_matching(code, i, b'[', b']') else {
+                    continue;
+                };
+                declared.extend(
+                    go_param_names(code, i + 1, close - 1)
+                        .into_iter()
+                        .map(|(pos, name, _)| (pos, name, false)),
+                );
+                i = go_skip_ws(code, close);
+            }
+        } else {
+            continue;
+        }
+        if bytes.get(i) != Some(&b'(') {
+            continue;
+        }
+        let Some(params_close) = go_matching(code, i, b'(', b')') else {
+            continue;
+        };
+        declared.extend(go_param_names(code, i + 1, params_close - 1));
+        // Results and the body brace, which Go requires on the signature's
+        // last line: a newline at depth 0 before any `{` means no body.
+        let mut k = params_close;
+        let mut depth = 0i32;
+        let mut results_seen = false;
+        let mut body = None;
+        while k < bytes.len() {
+            match bytes[k] {
+                b'(' if depth == 0 && !results_seen && code[params_close..k].trim().is_empty() => {
+                    let Some(close) = go_matching(code, k, b'(', b')') else {
+                        break;
+                    };
+                    declared.extend(go_param_names(code, k + 1, close - 1));
+                    results_seen = true;
+                    k = close;
+                    continue;
+                }
+                b'(' | b'[' => depth += 1,
+                b')' | b']' => {
+                    depth -= 1;
+                    if depth < 0 {
+                        break;
+                    }
+                }
+                b'{' if depth == 0 => {
+                    // A `struct{...}` / `interface{...}` result type is not
+                    // the body.
+                    if matches!(go_prev_word(code, k), "struct" | "interface") {
+                        let Some(close) = go_matching(code, k, b'{', b'}') else {
+                            break;
+                        };
+                        k = close;
+                        continue;
+                    }
+                    body = intervals
+                        .iter()
+                        .find(|(start, _, _)| *start == k)
+                        .map(|(start, end, block_depth)| ((*start, *end), *block_depth));
+                    break;
+                }
+                b'\n' | b';' | b'}' if depth == 0 => break,
+                _ => {}
+            }
+            k += 1;
+        }
+        let (scope, depth) = body.unwrap_or(((i, params_close), usize::MAX / 2));
+        for (pos, name, cookie) in declared {
+            if name != "_" {
+                bindings.push(GoBinding {
+                    pos,
+                    name,
+                    scope,
+                    depth,
+                    cookie,
+                });
+            }
+        }
+    }
+    bindings
+}
+
+/// Every declaration that can decide a `.Secure = false` receiver in this file,
+/// deduplicated by name position: when two patterns see the same declaration
+/// (a multi-line parameter also looks like a line declaration), the narrower
+/// scope wins.
+fn go_cookie_bindings(code: &str) -> Vec<GoBinding> {
+    let intervals = go_brace_intervals(code);
+    let bytes = code.as_bytes();
+    let mut by_pos: HashMap<(usize, String), GoBinding> = HashMap::new();
+    let mut add = |binding: GoBinding| {
+        if binding.name == "_" {
+            return;
+        }
+        match by_pos.entry((binding.pos, binding.name.clone())) {
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                entry.insert(binding);
+            }
+            std::collections::hash_map::Entry::Occupied(mut entry) => {
+                let existing = entry.get();
+                let narrower =
+                    binding.scope.1 - binding.scope.0 < existing.scope.1 - existing.scope.0;
+                if narrower
+                    || (binding.scope == existing.scope && binding.cookie && !existing.cookie)
+                {
+                    entry.insert(binding);
+                }
+            }
+        }
+    };
+    // Names in a captured list, with their positions.
+    let list_names = |list: &str, start: usize| -> Vec<(usize, String)> {
+        GO_IDENT
+            .find_iter(list)
+            .map(|name| (start + name.start(), name.as_str().to_string()))
+            .collect()
+    };
+
+    for caps in GO_COOKIE_ASSIGN.captures_iter(code) {
+        let name = caps.get(1).or_else(|| caps.get(2)).unwrap();
+        if prev_non_space(bytes, name.start()) == Some(b'.') {
+            continue; // `x.c = &http.Cookie{...}` sets a field, not a variable
+        }
+        let (scope, depth) = go_binding_scope(code, &intervals, name.start(), name.start());
+        add(GoBinding {
+            pos: name.start(),
+            name: name.as_str().to_string(),
+            scope,
+            depth,
+            cookie: true,
+        });
+    }
+    for caps in GO_VAR_DECL.captures_iter(code) {
+        let list = caps.get(1).unwrap();
+        // `var a, b *http.Cookie` binds cookies; any other `var` declaration
+        // shadows an outer cookie of the same name.
+        let cookie = go_cookie_type_prefix(&code[list.end()..]);
+        for (pos, name) in list_names(list.as_str(), list.start()) {
+            let (scope, depth) = go_decl_scope(&intervals, code.len(), pos);
+            add(GoBinding {
+                pos,
+                name,
+                scope,
+                depth,
+                cookie,
+            });
+        }
+    }
+    for caps in GO_LINE_DECL.captures_iter(code) {
+        let list = caps.get(1).unwrap();
+        let cookie = caps.get(2).is_some_and(|ty| go_cookie_type(ty.as_str()));
+        for (pos, name) in list_names(list.as_str(), list.start()) {
+            let (scope, depth) = go_decl_scope(&intervals, code.len(), pos);
+            add(GoBinding {
+                pos,
+                name,
+                scope,
+                depth,
+                cookie,
+            });
+        }
+    }
+    for caps in GO_SHORT_DECL.captures_iter(code) {
+        let list = caps.get(1).unwrap();
+        if prev_non_space(bytes, list.start()) == Some(b'.') {
+            continue;
+        }
+        // `c, ok := x.(*http.Cookie)` binds a cookie to the first name.
+        let rhs_end = code[list.end()..]
+            .find([';', '\n'])
+            .map(|off| list.end() + off)
+            .unwrap_or(code.len());
+        let asserted = code[list.end()..rhs_end].contains("(*http.Cookie)")
+            || code[list.end()..rhs_end].contains("(http.Cookie)");
+        for (index, (pos, name)) in list_names(list.as_str(), list.start())
+            .into_iter()
+            .enumerate()
+        {
+            let (scope, depth) = go_binding_scope(code, &intervals, list.start(), pos);
+            add(GoBinding {
+                pos,
+                name,
+                scope,
+                depth,
+                cookie: asserted && index == 0,
+            });
+        }
+    }
+    for binding in go_func_bindings(code, &intervals) {
+        add(binding);
+    }
+    by_pos.into_values().collect()
+}
+
 /// Whether a Go `code.insecure-cookie` match is a `.Secure = false` / `.HttpOnly = false`
-/// assignment on a cookie: the receiver's name contains `cookie`, or the receiver was bound
-/// to an `http.Cookie` earlier in the file, so `c := &http.Cookie{...}; c.Secure = false`
-/// counts while an unrelated `settings.Secure = false` stays quiet. Literal matches and
-/// non-Go files are kept; the binding search runs on the masked source, so a construction
-/// named only in a comment or a string binds nothing.
+/// assignment on a cookie: the receiver's name contains `cookie`, or the innermost
+/// declaration of the receiver visible at the assignment binds it to an
+/// `http.Cookie` (`c := &http.Cookie{...}; c.Secure = false`, a grouped
+/// `a, b *http.Cookie` parameter), so an unrelated `settings.Secure = false`, a
+/// name shadowed by a plain declaration, and a cookie declared in another
+/// function all stay quiet. Literal matches and non-Go files are kept; the
+/// declaration search runs on the masked source, so a construction named only
+/// in a comment or a string binds nothing.
 pub(crate) fn keep_go_cookie_assignment(
     file: &FileInfo,
     src: &str,
@@ -2441,8 +2958,11 @@ pub(crate) fn keep_go_cookie_assignment(
         return true;
     }
     let m = matched.trim_start();
+    // The assignment pattern's `\w` is Unicode-aware, so extract the receiver
+    // with the same identifier rules: `é.Secure = false` is a receiver named
+    // `é`, not an empty one.
     let name_len = m
-        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
         .unwrap_or(m.len());
     if name_len == 0 {
         return true;
@@ -2479,19 +2999,25 @@ pub(crate) fn keep_go_cookie_assignment(
         return false;
     }
     if cache.cookie_bindings.is_none() {
-        let bindings = GO_COOKIE_BINDING
-            .captures_iter(code)
-            .filter_map(|caps| caps.get(1).or_else(|| caps.get(2)).or_else(|| caps.get(3)))
-            .filter(|name| prev_non_space(code.as_bytes(), name.start()) != Some(b'.'))
-            .map(|name| (name.start(), name.as_str().to_string()))
-            .collect();
-        cache.cookie_bindings = Some(bindings);
+        cache.cookie_bindings = Some(go_cookie_bindings(code));
     }
-    cache.cookie_bindings.as_ref().is_some_and(|bindings| {
-        bindings
-            .iter()
-            .any(|(pos, name)| *pos < at && name == receiver)
-    })
+    // The innermost visible declaration of the receiver decides. A package-level
+    // declaration is visible before its position too, as Go allows.
+    cache
+        .cookie_bindings
+        .as_ref()
+        .and_then(|bindings| {
+            bindings
+                .iter()
+                .filter(|binding| {
+                    binding.name == receiver
+                        && binding.scope.0 <= at
+                        && at < binding.scope.1
+                        && (binding.pos < at || binding.depth == 0)
+                })
+                .max_by_key(|binding| (binding.depth, binding.pos))
+        })
+        .is_some_and(|binding| binding.cookie)
 }
 
 pub(crate) fn keep_java_input_flow(
