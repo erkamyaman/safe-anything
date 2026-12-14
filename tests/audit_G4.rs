@@ -502,6 +502,16 @@ fn mobile_gaps_are_detected() {
             "mobile.android-cleartext",
         ),
         (
+            "app.json",
+            "{\"expo\":{\"plugins\":[[\"expo-build-properties\",{\"android\":{\"usesCleartextTraffic\":\ntrue}}]]}}\n",
+            "mobile.android-cleartext",
+        ),
+        (
+            "app.config.ts",
+            "const c = { android: { usesCleartextTraffic\n: true } };\n",
+            "mobile.android-cleartext",
+        ),
+        (
             "res/xml/config.xml",
             "<base-config cleartextTrafficPermitted=\"true\"/>\n",
             "mobile.android-cleartext",
@@ -599,6 +609,21 @@ fn mobile_false_positive_guards() {
         (
             "app.config.js",
             "const note = \"usesCleartextTraffic: true\";\nexport default {};\n",
+            "mobile.android-cleartext",
+        ),
+        (
+            "app.json",
+            "{\"expo\":{\"description\":\"Example, usesCleartextTraffic: true\"}}\n",
+            "mobile.android-cleartext",
+        ),
+        (
+            "app.config.js",
+            "export default {}; // { usesCleartextTraffic: true }\n",
+            "mobile.android-cleartext",
+        ),
+        (
+            "app.config.js",
+            "/*\n{ usesCleartextTraffic: true }\n*/\nexport default {};\n",
             "mobile.android-cleartext",
         ),
         (

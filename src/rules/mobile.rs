@@ -92,13 +92,15 @@ pub static RULES: &[Rule] = &[
         "Use HTTPS everywhere; allow cleartext only for specific debug domains."
     ),
     // Expo: `usesCleartextTraffic: true` as an object key (quoted or not) in the app config.
-    // The key must sit where a key sits — after `{`, `,` or at the start of a line — so the
-    // same words inside a string or a trailing comment stay quiet.
+    // The key must sit where a key sits — after `{`, `,` or at the start of a line — and
+    // `expo_cleartext_masked` drops a key that is really inside a string or a comment, where a
+    // comma or brace in the prose would otherwise satisfy that prefix. Whitespace around the
+    // colon may cross lines: that layout is valid JSON.
     rule!(
         "mobile.android-cleartext",
         Medium,
         expo_config,
-        r#"(?m)(?:^|[{,])[ \t]*['"]?usesCleartextTraffic['"]?[ \t]*:[ \t]*true\b"#,
+        r#"(?m)(?:^|[{,])[ \t]*['"]?usesCleartextTraffic['"]?[ \t\r\n]*:[ \t\r\n]*true\b"#,
         None,
         "Plain HTTP traffic is allowed, so data can be read or changed on the network.",
         "Use HTTPS everywhere; allow cleartext only for specific debug domains."
@@ -170,6 +172,74 @@ pub static RULES: &[Rule] = &[
         "Use the Keychain (iOS), EncryptedSharedPreferences/Keystore (Android), flutter_secure_storage, or an httpOnly cookie on the web."
     ),
 ];
+
+/// Whether an Expo `usesCleartextTraffic` match's key sits inside a string or a comment rather
+/// than in the config itself: a description such as `"Example, usesCleartextTraffic: true"`, a
+/// trailing `// { usesCleartextTraffic: true }`, or an unstarred block-comment body line. The
+/// one string that does count is the quoted key itself, whose contents are exactly the key.
+/// Strings and comments are walked in order, so a `//` inside a string (a URL) opens no comment
+/// and a quote inside a comment opens no string.
+pub(crate) fn expo_cleartext_masked(
+    file: &FileInfo,
+    src: &str,
+    match_start: usize,
+    matched: &str,
+) -> bool {
+    const KEY: &str = "usesCleartextTraffic";
+    if !expo_config(file) {
+        return false;
+    }
+    let Some(key_at) = matched.find(KEY).map(|i| match_start + i) else {
+        return false;
+    };
+    let b = src.as_bytes();
+    let mut i = 0;
+    while i < b.len() && i <= key_at {
+        // (range end, is_comment) for the string or comment starting at `i`, if any.
+        let span = if b[i..].starts_with(b"//") {
+            let mut end = i + 2;
+            while end < b.len() && b[end] != b'\n' {
+                end += 1;
+            }
+            Some((end, true))
+        } else if b[i..].starts_with(b"/*") {
+            let mut end = i + 2;
+            while end < b.len() && !b[end..].starts_with(b"*/") {
+                end += 1;
+            }
+            Some(((end + 2).min(b.len()), true))
+        } else if matches!(b[i], b'"' | b'\'' | b'`') {
+            let quote = b[i];
+            let mut end = i + 1;
+            while end < b.len() && b[end] != quote && (quote == b'`' || b[end] != b'\n') {
+                end += if b[end] == b'\\' { 2 } else { 1 };
+            }
+            let end = end.min(b.len());
+            Some((
+                if end < b.len() && b[end] == quote {
+                    end + 1
+                } else {
+                    end
+                },
+                false,
+            ))
+        } else {
+            None
+        };
+        match span {
+            Some((end, is_comment)) => {
+                if i <= key_at && key_at < end {
+                    let quoted_key =
+                        !is_comment && i + 1 == key_at && end == key_at + KEY.len() + 1;
+                    return !quoted_key;
+                }
+                i = end.max(i + 1);
+            }
+            None => i += 1,
+        }
+    }
+    false
+}
 
 /// A rule whose match only counts inside a named block: the text from the innermost `{` before the
 /// match up to the match must match `block`, and only in the files `files` names.

@@ -1295,6 +1295,14 @@ pub fn check(file: &FileInfo, src: &str, include_tests: bool) -> Vec<Finding> {
                     continue;
                 }
             }
+            // An Expo cleartext key inside a string or a comment sets nothing, however much
+            // the prose around it looks like an object entry.
+            if c.rule.id == "mobile.android-cleartext"
+                && mobile::expo_cleartext_masked(file, src, m.start(), m.as_str())
+            {
+                pos = next_after_start;
+                continue;
+            }
             if c.rule.family == Family::Mobile
                 && file.ext_in(&["xml", "plist"])
                 && html_comments
