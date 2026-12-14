@@ -2411,20 +2411,28 @@ pub(crate) fn go_match_masked(file: &FileInfo, src: &str, at: usize, cache: &mut
 #[derive(Default)]
 pub(crate) struct GoFile {
     masked: Option<Option<String>>,
-    cookie_bindings: Option<Vec<GoBinding>>,
+    cookie_bindings: Option<GoCookieBindings>,
 }
 
 /// One Go name declaration that decides whether a `.Secure = false` receiver is a
 /// cookie: `cookie` when the name is bound to an `http.Cookie`, otherwise a plain
 /// declaration that shadows any outer cookie binding of the same name. `scope` is
 /// the byte range where the declaration is visible and `depth` its brace nesting,
-/// so the innermost visible declaration of a name wins.
+/// so the innermost visible declaration of a name wins. A local declaration only
+/// starts at `visible_from`, the end of its initializer: inside the initializer
+/// the name still refers to an outer declaration (`c := func() Settings {
+/// c.Secure = false; return Settings{} }()` sets the outer cookie). A
+/// multi-name short declaration (`c, err := refresh(c)`) reuses a `c` already
+/// declared in the same block instead of shadowing it, so such a binding is
+/// dropped when an earlier same-scope declaration of the name exists.
 struct GoBinding {
     pos: usize,
+    visible_from: usize,
     name: String,
     scope: (usize, usize),
     depth: usize,
     cookie: bool,
+    short_decl: bool,
 }
 
 // A Go identifier, Unicode letters included (`sé` is a valid name).
@@ -2524,41 +2532,59 @@ fn go_prev_word(code: &str, at: usize) -> &str {
 /// The scope of a declaration in an `if` / `for` / `switch` header
 /// (`if c := &http.Cookie{}; ... { ... }`): from the declaration to the end of
 /// the statement's block, `else` branches included, so the name does not leak
-/// past the statement. `None` when no block follows.
+/// past the statement, plus the body brace position. `None` when no block
+/// follows.
 fn go_statement_scope(
     code: &str,
     intervals: &[(usize, usize, usize)],
     decl: usize,
-) -> Option<((usize, usize), usize)> {
+) -> Option<((usize, usize), usize, usize)> {
     let bytes = code.as_bytes();
     // The body brace: the first depth-0 `{` that is not a composite literal in
     // the header. Literals sit before the header's first `;` (a literal in the
     // condition itself must be parenthesized) or hug their type (`[]int{...}`
-    // in a `range` clause); the body brace follows a space or the `;`.
+    // in a `range` clause); the body brace follows a space or the `;`. A func
+    // literal in the initializer (`if c := func() Settings { ... }(); ...`)
+    // opens its own body brace, which is skipped the same way.
     let mut i = decl;
     let mut depth = 0i32;
     let mut seen_semicolon = false;
+    let mut func_pending = false;
     let body = loop {
         if i >= bytes.len() {
             return None;
+        }
+        if depth == 0
+            && bytes[i..].starts_with(b"func")
+            && (i == 0
+                || !(bytes[i - 1].is_ascii_alphanumeric()
+                    || bytes[i - 1] == b'_'
+                    || bytes[i - 1] >= 0x80))
+            && !bytes
+                .get(i + 4)
+                .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_' || *b >= 0x80)
+        {
+            func_pending = true;
         }
         match bytes[i] {
             b'(' | b'[' => depth += 1,
             b')' | b']' => depth -= 1,
             b';' if depth == 0 => seen_semicolon = true,
             b'{' if depth == 0 => {
-                let literal = !seen_semicolon
-                    && i > 0
-                    && (bytes[i - 1] == b']'
-                        || bytes[i - 1] == b'}'
-                        || bytes[i - 1].is_ascii_alphanumeric()
-                        || bytes[i - 1] == b'_');
+                let literal = func_pending
+                    || (!seen_semicolon
+                        && i > 0
+                        && (bytes[i - 1] == b']'
+                            || bytes[i - 1] == b'}'
+                            || bytes[i - 1].is_ascii_alphanumeric()
+                            || bytes[i - 1] == b'_'));
                 let (start, end, block_depth) = intervals
                     .iter()
                     .find(|(start, _, _)| *start == i)
                     .copied()
                     .unwrap_or((i, code.len(), 1));
                 if literal {
+                    func_pending = false;
                     i = end;
                     continue;
                 }
@@ -2583,28 +2609,115 @@ fn go_statement_scope(
         // The branch block is the next depth-0 brace that is not a literal in
         // an `else if` header, found the same way as the first body.
         match go_statement_scope(code, intervals, j + 4) {
-            Some(((_, branch_end), _)) => end = branch_end,
+            Some(((_, branch_end), _, _)) => end = branch_end,
             None => break,
         }
     }
-    Some(((decl, end), body.2))
+    Some(((decl, end), body.2, body.0))
 }
 
 /// The scope for a declaration whose match starts at `decl` and whose name is at
-/// `pos`: the statement scope for an `if` / `for` / `switch` header declaration,
-/// otherwise the enclosing brace block.
+/// `pos`: the statement scope for an `if` / `for` / `switch` header declaration
+/// (with its body brace position, where a header declaration without a `;` —
+/// a `range` clause, a type switch — starts being visible), otherwise the
+/// enclosing brace block.
 fn go_binding_scope(
     code: &str,
     intervals: &[(usize, usize, usize)],
     decl: usize,
     pos: usize,
-) -> ((usize, usize), usize) {
+) -> ((usize, usize), usize, Option<usize>) {
     if matches!(go_prev_word(code, decl), "if" | "for" | "switch")
-        && let Some(scope) = go_statement_scope(code, intervals, decl)
+        && let Some((scope, depth, body)) = go_statement_scope(code, intervals, decl)
     {
-        return scope;
+        return (scope, depth, Some(body));
     }
-    go_decl_scope(intervals, code.len(), pos)
+    let (scope, depth) = go_decl_scope(intervals, code.len(), pos);
+    (scope, depth, None)
+}
+
+/// The end of the declaration whose initializer starts at `start`: the first
+/// depth-0 `;`, line break or closing delimiter, with bracketed parts of the
+/// initializer (a func literal body, a composite literal, call arguments)
+/// skipped by depth and a line ending in an operator continued.
+fn go_decl_end(code: &str, start: usize) -> usize {
+    let bytes = code.as_bytes();
+    let mut depth = 0i32;
+    let mut i = start;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => {
+                if depth == 0 {
+                    return i;
+                }
+                depth -= 1;
+            }
+            b';' if depth == 0 => return i,
+            b'\n' if depth == 0 => {
+                let mut prev = i;
+                while prev > start && matches!(bytes[prev - 1], b' ' | b'\t' | b'\r') {
+                    prev -= 1;
+                }
+                let continued = prev > start
+                    && matches!(
+                        bytes[prev - 1],
+                        b'+' | b'-'
+                            | b'*'
+                            | b'/'
+                            | b'%'
+                            | b'&'
+                            | b'|'
+                            | b'^'
+                            | b'<'
+                            | b'>'
+                            | b'='
+                            | b'!'
+                            | b','
+                            | b'.'
+                            | b':'
+                    );
+                if !continued {
+                    return i;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    code.len()
+}
+
+/// Where a declaration whose name is at `pos` starts being visible: the end of
+/// its initializer, found by the top-level `=` / `:=` after `from`, or `pos`
+/// itself when it has no initializer on the line (`var c *http.Cookie`, a
+/// parameter).
+fn go_visible_from(code: &str, from: usize, pos: usize) -> usize {
+    let bytes = code.as_bytes();
+    let mut depth = 0i32;
+    let mut i = from;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => {
+                if depth == 0 {
+                    break;
+                }
+                depth -= 1;
+            }
+            b';' | b'\n' if depth == 0 => break,
+            b'=' if depth == 0 => {
+                let comparison = bytes.get(i + 1) == Some(&b'=')
+                    || matches!(prev_non_space(bytes, i), Some(b'<' | b'>' | b'!' | b'='));
+                if !comparison {
+                    return go_decl_end(code, i + 1);
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    pos
 }
 
 fn go_skip_ws(code: &str, mut i: usize) -> usize {
@@ -2815,10 +2928,12 @@ fn go_func_bindings(code: &str, intervals: &[(usize, usize, usize)]) -> Vec<GoBi
             if name != "_" {
                 bindings.push(GoBinding {
                     pos,
+                    visible_from: pos,
                     name,
                     scope,
                     depth,
                     cookie,
+                    short_decl: false,
                 });
             }
         }
@@ -2829,8 +2944,11 @@ fn go_func_bindings(code: &str, intervals: &[(usize, usize, usize)]) -> Vec<GoBi
 /// Every declaration that can decide a `.Secure = false` receiver in this file,
 /// deduplicated by name position: when two patterns see the same declaration
 /// (a multi-line parameter also looks like a line declaration), the narrower
-/// scope wins.
-fn go_cookie_bindings(code: &str) -> Vec<GoBinding> {
+/// scope wins. The result is indexed by lexical scope and name, so an
+/// assignment lookup only examines bindings in its enclosing scopes instead of
+/// every same-named declaration in the file (20,000 small functions each
+/// declaring `c` would otherwise make each lookup scan all 20,000).
+fn go_cookie_bindings(code: &str) -> GoCookieBindings {
     let intervals = go_brace_intervals(code);
     let bytes = code.as_bytes();
     let mut by_pos: HashMap<(usize, String), GoBinding> = HashMap::new();
@@ -2867,13 +2985,16 @@ fn go_cookie_bindings(code: &str) -> Vec<GoBinding> {
         if prev_non_space(bytes, name.start()) == Some(b'.') {
             continue; // `x.c = &http.Cookie{...}` sets a field, not a variable
         }
-        let (scope, depth) = go_binding_scope(code, &intervals, name.start(), name.start());
+        let (scope, depth, body) = go_binding_scope(code, &intervals, name.start(), name.start());
+        let visible_from = go_visible_from(code, name.end(), name.start());
         add(GoBinding {
             pos: name.start(),
+            visible_from: body.map_or(visible_from, |body| visible_from.min(body)),
             name: name.as_str().to_string(),
             scope,
             depth,
             cookie: true,
+            short_decl: false,
         });
     }
     for caps in GO_VAR_DECL.captures_iter(code) {
@@ -2885,10 +3006,12 @@ fn go_cookie_bindings(code: &str) -> Vec<GoBinding> {
             let (scope, depth) = go_decl_scope(&intervals, code.len(), pos);
             add(GoBinding {
                 pos,
+                visible_from: go_visible_from(code, list.end(), pos),
                 name,
                 scope,
                 depth,
                 cookie,
+                short_decl: false,
             });
         }
     }
@@ -2899,10 +3022,12 @@ fn go_cookie_bindings(code: &str) -> Vec<GoBinding> {
             let (scope, depth) = go_decl_scope(&intervals, code.len(), pos);
             add(GoBinding {
                 pos,
+                visible_from: go_visible_from(code, list.end(), pos),
                 name,
                 scope,
                 depth,
                 cookie,
+                short_decl: false,
             });
         }
     }
@@ -2918,24 +3043,179 @@ fn go_cookie_bindings(code: &str) -> Vec<GoBinding> {
             .unwrap_or(code.len());
         let asserted = code[list.end()..rhs_end].contains("(*http.Cookie)")
             || code[list.end()..rhs_end].contains("(http.Cookie)");
-        for (index, (pos, name)) in list_names(list.as_str(), list.start())
-            .into_iter()
-            .enumerate()
-        {
-            let (scope, depth) = go_binding_scope(code, &intervals, list.start(), pos);
+        let names = list_names(list.as_str(), list.start());
+        // Only a multi-name short declaration can reuse a name already declared
+        // in the same block (`c, err := refresh(c)`); a lone `c := ...` there
+        // is a fresh declaration.
+        let short_decl = names.len() > 1;
+        let decl_end = go_decl_end(code, caps.get(0).unwrap().end());
+        for (index, (pos, name)) in names.into_iter().enumerate() {
+            let (scope, depth, body) = go_binding_scope(code, &intervals, list.start(), pos);
             add(GoBinding {
                 pos,
+                visible_from: body.map_or(decl_end, |body| decl_end.min(body)),
                 name,
                 scope,
                 depth,
                 cookie: asserted && index == 0,
+                short_decl,
             });
         }
     }
     for binding in go_func_bindings(code, &intervals) {
         add(binding);
     }
-    by_pos.into_values().collect()
+    let mut bindings: Vec<GoBinding> = by_pos.into_values().collect();
+    // A multi-name short declaration reuses a name already declared in the
+    // same block (`c, err := refresh(c)` keeps the `c *http.Cookie`
+    // parameter), so it does not shadow that declaration. A declaration in a
+    // nested block has a different scope and still shadows. The earliest
+    // declaration per scope and name decides reuse in one pass.
+    let mut earliest: HashMap<((usize, usize), String), usize> = HashMap::new();
+    for binding in &bindings {
+        earliest
+            .entry((binding.scope, binding.name.clone()))
+            .and_modify(|pos| *pos = (*pos).min(binding.pos))
+            .or_insert(binding.pos);
+    }
+    bindings.retain(|binding| {
+        !(binding.short_decl
+            && !binding.cookie
+            && earliest
+                .get(&(binding.scope, binding.name.clone()))
+                .is_some_and(|&pos| pos < binding.pos))
+    });
+    GoCookieBindings::new(bindings)
+}
+
+/// One lexical scope in the scope tree: its byte range and the scopes directly
+/// nested in it, in source order.
+struct GoScope {
+    start: usize,
+    end: usize,
+    children: Vec<usize>,
+}
+
+/// Cookie bindings indexed by lexical scope and name. Scopes are lexical, so
+/// they nest or are disjoint; the tree lets a lookup walk only the scopes
+/// enclosing the assignment. If overlapping scopes ever break that nesting,
+/// the bindings stay in `flat` and the lookup scans them as before.
+struct GoCookieBindings {
+    by_scope_name: HashMap<(usize, usize), HashMap<String, Vec<GoBinding>>>,
+    scopes: Vec<GoScope>,
+    roots: Vec<usize>,
+    flat: Option<Vec<GoBinding>>,
+}
+
+impl GoCookieBindings {
+    fn new(bindings: Vec<GoBinding>) -> Self {
+        let mut ranges: Vec<(usize, usize)> =
+            bindings.iter().map(|binding| binding.scope).collect();
+        ranges.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
+        ranges.dedup();
+        // Parent each scope to the innermost scope containing it with a sweep
+        // in source order; a scope that starts inside another but ends past
+        // it is not lexical nesting.
+        let mut parents: Vec<Option<usize>> = vec![None; ranges.len()];
+        let mut stack: Vec<usize> = Vec::new();
+        for (index, &(start, end)) in ranges.iter().enumerate() {
+            while stack.last().is_some_and(|&top| ranges[top].1 <= start) {
+                stack.pop();
+            }
+            if let Some(&top) = stack.last() {
+                if end > ranges[top].1 {
+                    return Self {
+                        by_scope_name: HashMap::new(),
+                        scopes: Vec::new(),
+                        roots: Vec::new(),
+                        flat: Some(bindings),
+                    };
+                }
+                parents[index] = Some(top);
+            }
+            stack.push(index);
+        }
+        let mut scopes: Vec<GoScope> = ranges
+            .iter()
+            .map(|&(start, end)| GoScope {
+                start,
+                end,
+                children: Vec::new(),
+            })
+            .collect();
+        let mut roots = Vec::new();
+        for (index, parent) in parents.into_iter().enumerate() {
+            match parent {
+                Some(parent) => scopes[parent].children.push(index),
+                None => roots.push(index),
+            }
+        }
+        let mut by_scope_name: HashMap<(usize, usize), HashMap<String, Vec<GoBinding>>> =
+            HashMap::new();
+        for binding in bindings {
+            by_scope_name
+                .entry(binding.scope)
+                .or_default()
+                .entry(binding.name.clone())
+                .or_default()
+                .push(binding);
+        }
+        Self {
+            by_scope_name,
+            scopes,
+            roots,
+            flat: None,
+        }
+    }
+
+    /// Whether the innermost declaration of `receiver` visible at `at` binds
+    /// it to an `http.Cookie`. A package-level declaration is visible before
+    /// its position too, as Go allows; a local one only from the end of its
+    /// initializer.
+    fn is_cookie(&self, receiver: &str, at: usize) -> bool {
+        let visible = |binding: &GoBinding| {
+            binding.name == receiver
+                && binding.scope.0 <= at
+                && at < binding.scope.1
+                && (binding.visible_from <= at || binding.depth == 0)
+        };
+        if let Some(flat) = &self.flat {
+            return flat
+                .iter()
+                .filter(|binding| visible(binding))
+                .max_by_key(|binding| (binding.depth, binding.pos))
+                .is_some_and(|binding| binding.cookie);
+        }
+        // Walk the enclosing scopes: at each level the sibling scopes are
+        // disjoint and in source order, so the last one starting at or before
+        // `at` is the only one that can contain it.
+        let mut best: Option<&GoBinding> = None;
+        let mut level: &[usize] = &self.roots;
+        loop {
+            let index = level.partition_point(|&scope| self.scopes[scope].start <= at);
+            if index == 0 {
+                break;
+            }
+            let scope = &self.scopes[level[index - 1]];
+            if at >= scope.end {
+                break;
+            }
+            if let Some(bindings) = self
+                .by_scope_name
+                .get(&(scope.start, scope.end))
+                .and_then(|by_name| by_name.get(receiver))
+            {
+                for binding in bindings.iter().filter(|binding| visible(binding)) {
+                    if best.is_none_or(|best| (binding.depth, binding.pos) > (best.depth, best.pos))
+                    {
+                        best = Some(binding);
+                    }
+                }
+            }
+            level = &scope.children;
+        }
+        best.is_some_and(|binding| binding.cookie)
+    }
 }
 
 /// Whether a Go `code.insecure-cookie` match is a `.Secure = false` / `.HttpOnly = false`
@@ -3001,23 +3281,11 @@ pub(crate) fn keep_go_cookie_assignment(
     if cache.cookie_bindings.is_none() {
         cache.cookie_bindings = Some(go_cookie_bindings(code));
     }
-    // The innermost visible declaration of the receiver decides. A package-level
-    // declaration is visible before its position too, as Go allows.
+    // The innermost visible declaration of the receiver decides.
     cache
         .cookie_bindings
         .as_ref()
-        .and_then(|bindings| {
-            bindings
-                .iter()
-                .filter(|binding| {
-                    binding.name == receiver
-                        && binding.scope.0 <= at
-                        && at < binding.scope.1
-                        && (binding.pos < at || binding.depth == 0)
-                })
-                .max_by_key(|binding| (binding.depth, binding.pos))
-        })
-        .is_some_and(|binding| binding.cookie)
+        .is_some_and(|bindings| bindings.is_cookie(receiver, at))
 }
 
 pub(crate) fn keep_java_input_flow(

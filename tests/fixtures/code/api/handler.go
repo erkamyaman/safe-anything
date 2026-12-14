@@ -88,3 +88,16 @@ func paramShadow(i *http.Cookie) {
 	i.Secure = false
 }
 i.Secure = false
+func reuse(j *http.Cookie) {
+	j, err := refresh(j)
+	_ = err
+	j.Secure = false
+}
+func initializerShadow(k *http.Cookie) {
+	{
+		k := func() Settings { k.Secure = false; return Settings{} }()
+		k.Secure = false
+		_ = k
+	}
+	k.Secure = false
+}
