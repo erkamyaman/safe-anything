@@ -421,7 +421,10 @@ pub static RULES: &[Rule] = &[
         "config.docker-add-url",
         Low,
         dockerfile,
-        r"(?mi)^ADD\s+(?:--\S+\s+)*https?://",
+        // JSON form: a URL in any source operand counts, not just the first;
+        // the final operand is the destination, so a URL there does not.
+        // The match starts at ADD, so a --checksum= flag stays in `unless` scope.
+        r##"(?mi)^ADD\s+(?:--\S+\s+)*(?:https?://|\[\s*(?:(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|[^\s,\]]+)\s*,\s*)*(?:"https?://(?:[^"\\\n]|\\.)*"|'https?://(?:[^'\\\n]|\\.)*'|https?://[^\s,\]]+)\s*,\s*["']?[^\s,\]])"##,
         Some(r"(?i)\s--checksum="),
         "ADD downloads a remote file at build time without checking it.",
         "Use ADD --checksum=sha256:..., download with curl and verify a checksum, or COPY a vendored file."
@@ -519,7 +522,7 @@ pub static RULES: &[Rule] = &[
         "config.tf-public-bucket",
         High,
         terraform,
-        r#"\b(?:acl\s*=\s*"public-read(?:-write)?"|container_access_type\s*=\s*"(?:blob|container)")"#,
+        r#"\b(?:acl\s*=\s*"(?:public-read(?:-write)?|authenticated-read)"|container_access_type\s*=\s*"(?:blob|container)")"#,
         None,
         "A storage bucket is public.",
         "Make it private and serve files through a CDN or signed URLs."
