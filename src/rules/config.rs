@@ -421,7 +421,7 @@ pub static RULES: &[Rule] = &[
         "config.docker-add-url",
         Low,
         dockerfile,
-        r"(?mi)^ADD\s+(?:--\S+\s+)*https?://",
+        r#"(?mi)^ADD\s+(?:--\S+\s+)*(?:\[\s*["']?)?https?://"#,
         Some(r"(?i)\s--checksum="),
         "ADD downloads a remote file at build time without checking it.",
         "Use ADD --checksum=sha256:..., download with curl and verify a checksum, or COPY a vendored file."
