@@ -5,6 +5,13 @@
 - Mobile: `mobile.android-cleartext` now also reads Expo's `app.json`, `app.config.js` and
   `app.config.ts`, and reports `usesCleartextTraffic` (quoted key or not) set to `true`, as the
   `expo-build-properties` plugin writes it into the manifest. `false` stays quiet (#600).
+- Config: `config.gha-unpinned-action` now also reports `uses: docker://...` when the image has
+  no tag or the tag is `latest`, quoted or not and with a registry host and port in front, so a
+  container image pulled at run time is pinned like an action. A tagged image
+  (`docker://alpine:3.20`) or one pinned by digest stays quiet (#594 by @kanalia7355).
+- Mobile: `mobile.world-readable` now also reports `File.setReadable`, `setWritable` and
+  `setExecutable` called with `(true, false)` in Java and Kotlin, which open a file to every app;
+  the one-argument forms and `ownerOnly` true stay quiet (#599 by @JuanMCanchala).
 - Code: `code.command-injection` now also reports `os.system`, `os.popen`, `subprocess.getoutput`,
   `subprocess.getstatusoutput` and `asyncio.create_subprocess_shell` when the command is a string
   literal followed by `.format(...)` with input in it (#586 by @jay23606).

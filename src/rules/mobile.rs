@@ -149,10 +149,10 @@ pub static RULES: &[Rule] = &[
         "mobile.world-readable",
         High,
         android_code,
-        r"\bMODE_WORLD_(?:READABLE|WRITEABLE)\b",
+        r"\bMODE_WORLD_(?:READABLE|WRITEABLE)\b|\bset(?:Readable|Writable|Executable)\s*\(\s*true\s*,\s*false\s*\)",
         None,
         "A file or preferences store is readable or writable by every app on the device.",
-        "Use MODE_PRIVATE, and a FileProvider to share specific files."
+        "Use MODE_PRIVATE and a FileProvider to share specific files, and pass ownerOnly true to File.setReadable, setWritable and setExecutable."
     ),
     rule!(
         "mobile.ios-ats-disabled",
