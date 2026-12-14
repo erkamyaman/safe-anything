@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Mobile: `mobile.webview-file-access` in Java and Kotlin now needs `= true` or
+  `setAllow...FromFileURLs(true)`, so a getter read, a trailing comment or a log string that names
+  the setting is no longer a high finding. The bare React Native prop is still read in `js`, `jsx`,
+  `ts` and `tsx` files (#498).
 - MCP: `scan` refuses an explicit `null` for `offline` or `include_tests` instead of reading it as
   `false`, so `offline: null` no longer turns the dependency lookup on. A server started with
   `mcp --offline` still scans offline whatever the flag says (#392 by @Manoj7ar).

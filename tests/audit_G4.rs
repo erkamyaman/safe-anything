@@ -521,6 +521,21 @@ fn mobile_false_positive_guards() {
             "<key>NSAllowsArbitraryLoads</key>\n<false/>\n",
             "mobile.ios-ats-disabled",
         ),
+        (
+            "Viewer.kt",
+            "webView.settings.javaScriptEnabled = true // allowFileAccessFromFileURLs stays off\n",
+            "mobile.webview-file-access",
+        ),
+        (
+            "Viewer.kt",
+            "val fileAccess = webView.settings.allowFileAccessFromFileURLs\n",
+            "mobile.webview-file-access",
+        ),
+        (
+            "Viewer.kt",
+            "Log.d(TAG, \"allowUniversalAccessFromFileURLs is off\")\n",
+            "mobile.webview-file-access",
+        ),
     ] {
         let s = scan(&[(name, src)]);
         assert!(!s.has(rule), "{name} {src:?}: {}", s.raw);
