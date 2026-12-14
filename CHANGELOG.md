@@ -4,7 +4,7 @@
 
 - Code: `code.ssrf` now also reports a request value passed to Python's `requests.patch`,
   `requests.delete`, `requests.options` and `httpx.put`, `httpx.patch`, `httpx.delete`,
-  `httpx.head` and `httpx.options`, which were missed like `requests.get`.
+  `httpx.head` and `httpx.options`, which were missed like `requests.get` (#587 by @jay23606).
 - Code: `code.insecure-cookie` now also reports C#'s `HttpOnly = false`, `Secure = false` on a
   cookie (`new CookieOptions { Secure = false }`) and `CookieSecurePolicy.None` (#616 by @cykaan).
 - Code: `code.tls-verify-off` now also reports aiohttp's `ssl=False` on a request or a
