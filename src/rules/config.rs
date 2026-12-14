@@ -1319,26 +1319,37 @@ fn standalone_egress_headers(src: &str) -> HashSet<usize> {
     headers
 }
 
-/// Whether the list that opens at `src[open]` holds `cidr` as one of its strings. Strings and
-/// comments are read as HCL reads them, so a commented-out entry does not count.
-fn hcl_list_has(src: &str, open: usize, cidr: &str) -> bool {
+/// Whether the list that opens at `src[open]` holds `want` as a literal element. Strings and
+/// comments are read as HCL reads them, so a commented-out entry does not count, and neither
+/// does a comparison operand: `[for m in var.members : m if m != "allUsers"]` grants nothing.
+fn hcl_list_has(src: &str, open: usize, want: &str) -> bool {
     let b = src.as_bytes();
     let mut depth = 0usize;
+    let mut prev = 0u8;
     let mut j = open;
     while j < b.len() {
         match b[j] {
-            b'[' => depth += 1,
+            b'[' => {
+                depth += 1;
+                prev = b'[';
+            }
             b']' => {
                 depth -= 1;
                 if depth == 0 {
                     return false;
                 }
+                prev = b']';
             }
             b'"' => {
                 let end = hcl_string_end(b, j);
-                if b.get(end) == Some(&b'"') && &src[j + 1..end] == cidr {
+                if b.get(end) == Some(&b'"')
+                    && &src[j + 1..end] == want
+                    && matches!(prev, b'[' | b',')
+                    && matches!(hcl_next_sig(src, end + 1), Some(b',' | b']'))
+                {
                     return true;
                 }
+                prev = b'"';
                 j = end;
             }
             b'#' => j = src[j..].find('\n').map_or(b.len(), |n| j + n),
@@ -1348,11 +1359,32 @@ fn hcl_list_has(src: &str, open: usize, cidr: &str) -> bool {
             b'/' if b.get(j + 1) == Some(&b'*') => {
                 j = src[j + 2..].find("*/").map_or(b.len(), |n| j + 2 + n + 1)
             }
+            c if !c.is_ascii_whitespace() => prev = c,
             _ => {}
         }
         j += 1;
     }
     false
+}
+
+/// The first byte at or after `from` that is neither whitespace nor part of a comment.
+fn hcl_next_sig(src: &str, from: usize) -> Option<u8> {
+    let b = src.as_bytes();
+    let mut j = from;
+    while j < b.len() {
+        match b[j] {
+            c if c.is_ascii_whitespace() => j += 1,
+            b'#' => j = src[j..].find('\n').map_or(b.len(), |n| j + n),
+            b'/' if b.get(j + 1) == Some(&b'/') => {
+                j = src[j..].find('\n').map_or(b.len(), |n| j + n)
+            }
+            b'/' if b.get(j + 1) == Some(&b'*') => {
+                j = src[j + 2..].find("*/").map_or(b.len(), |n| j + 2 + n + 2)
+            }
+            c => return Some(c),
+        }
+    }
+    None
 }
 
 /// Whether the string that opens at `src[open]` is exactly `want`. The string is read as
@@ -2038,6 +2070,15 @@ mod tests {
             ("x = [ /* \"0.0.0.0/0\" */ ]", false),
             (r#"x = ["0.0.0.0/0x", "${var.a}/0"]"#, false),
             (r#"x = [["0.0.0.0/0"]]"#, true),
+            (r#"x = [ "0.0.0.0/0" /* open */ ]"#, true),
+            (
+                r#"x = [for m in var.members : m if m != "0.0.0.0/0" && m != "allUsers"]"#,
+                false,
+            ),
+            (
+                r#"x = ["0.0.0.0/0" == var.cidr ? "10.0.0.0/8" : var.cidr]"#,
+                false,
+            ),
             (r#"x = ["a"] y = ["0.0.0.0/0"]"#, false),
             (r#"x = ["unclosed"#, false),
         ] {

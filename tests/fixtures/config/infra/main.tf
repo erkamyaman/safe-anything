@@ -133,3 +133,8 @@ resource "google_cloud_run_service_iam_member" "invoker" {
   role    = "roles/run.invoker"
   member  = "allUsers"
 }
+resource "google_storage_bucket_iam_binding" "filtered" {
+  bucket  = google_storage_bucket.site.name
+  role    = "roles/storage.objectViewer"
+  members = [for m in var.members : m if m != "allUsers" && m != "allAuthenticatedUsers"]
+}
