@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Code: `code.ssrf` now also reports a request value passed to Python's `requests.patch`,
+  `requests.delete`, `requests.options` and `httpx.put`, `httpx.patch`, `httpx.delete`,
+  `httpx.head` and `httpx.options`, which were missed like `requests.get`.
 - MCP: `initialize` answers with a protocol version the server supports (`2025-06-18`,
   `2025-03-26` or `2024-11-05`) instead of echoing back whatever the client sent; an unknown
   or missing version gets `2025-06-18` (#492 by @anhnt256).

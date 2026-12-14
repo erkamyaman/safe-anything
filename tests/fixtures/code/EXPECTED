@@ -415,3 +415,11 @@ api/users_controller.rb:13 code.eval
 api/users_controller.rb:14 code.eval
 api/users_controller.rb:15 code.jwt-none
 api/handler.go:27 code.tls-verify-off
+api/views.py:104 code.ssrf
+api/views.py:105 code.ssrf
+api/views.py:106 code.ssrf
+api/views.py:107 code.ssrf
+api/views.py:108 code.ssrf
+api/views.py:109 code.ssrf
+api/views.py:110 code.ssrf
+api/views.py:111 code.ssrf
