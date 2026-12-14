@@ -527,7 +527,7 @@ pub static RULES: &[Rule] = &[
         "config.tf-public-bucket",
         High,
         terraform,
-        r#"\b(?:acl\s*=\s*"(?:public-read(?:-write)?|authenticated-read)"|container_access_type\s*=\s*"(?:blob|container)")"#,
+        r#"\b(?:acl\s*=\s*"(?:public-read(?:-write)?|authenticated-read)"|container_access_type\s*=\s*"(?:blob|container)"|member\s*=\s*"(?:allUsers|allAuthenticatedUsers)"|members\s*=\s*\[)"#,
         None,
         "A storage bucket is public.",
         "Make it private and serve files through a CDN or signed URLs."
@@ -1443,6 +1443,16 @@ fn is_vpc_ingress_rule(header: &str) -> bool {
     words.next() == Some("resource") && words.next() == Some("aws_vpc_security_group_ingress_rule")
 }
 
+fn is_gcs_bucket_iam(header: &str) -> bool {
+    let header = hcl_header_without_comments(header);
+    let mut words = header.split_whitespace().map(|w| w.trim_matches('"'));
+    words.next() == Some("resource")
+        && matches!(
+            words.next(),
+            Some("google_storage_bucket_iam_member" | "google_storage_bucket_iam_binding")
+        )
+}
+
 fn is_public_access_block(header: &str) -> bool {
     let mut words = header.split_whitespace().map(|w| w.trim_matches('"'));
     words.next() == Some("resource")
@@ -1556,9 +1566,31 @@ pub fn keep(file: &FileInfo, text: &Text, f: &Finding, hcl: &mut HclWalk) -> boo
         "config.tf-public-bucket" => {
             let line = text.line(f.line);
             let start = text.line_start(f.line);
-            PUBLIC_ACL
-                .find_iter(line)
-                .any(|m| hcl.in_code(text.src, start + m.start()))
+            PUBLIC_ACL.find_iter(line).any(|m| {
+                let at = start + m.start();
+                if m.as_str().starts_with("member") {
+                    // A GCS bucket is opened to everyone through IAM, but the
+                    // same member on another resource (a public Cloud Run
+                    // invoker, say) is not a public bucket. `block_at` also
+                    // keeps a commented-out or quoted line quiet.
+                    let in_bucket_iam = hcl.block_at(text.src, at).is_some_and(is_gcs_bucket_iam);
+                    if !in_bucket_iam {
+                        return false;
+                    }
+                    if m.as_str().starts_with("members") {
+                        let open = start + m.end() - 1;
+                        hcl_list_has(text.src, open, "allUsers")
+                            || hcl_list_has(text.src, open, "allAuthenticatedUsers")
+                    } else {
+                        // Not `member = "allUsers" == var.member ? ... : ...`,
+                        // where the quoted value is only compared, not granted.
+                        let open = at + m.as_str().find('"').unwrap_or(0);
+                        hcl_string_ends_expr(text.src, open)
+                    }
+                } else {
+                    hcl.in_code(text.src, at)
+                }
+            })
         }
         // A `#` comment (whole-line or trailing) in a shell script, PowerShell script, Dockerfile,
         // Makefile or workflow does not run; in a workflow, only a `run:` or `script:` step (or a

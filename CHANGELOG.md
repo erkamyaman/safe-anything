@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Config: `config.tf-public-bucket` now also reports a Google Cloud Storage bucket opened to
+  `allUsers` or `allAuthenticatedUsers` through `google_storage_bucket_iam_member` or
+  `google_storage_bucket_iam_binding`. The same member on another resource, such as a public
+  Cloud Run invoker, stays quiet (#595 by @kanalia7355).
 - MCP: `initialize` answers with a protocol version the server supports (`2025-06-18`,
   `2025-03-26` or `2024-11-05`) instead of echoing back whatever the client sent; an unknown
   or missing version gets `2025-06-18` (#492 by @anhnt256).
