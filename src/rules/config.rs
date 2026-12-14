@@ -397,7 +397,7 @@ pub static RULES: &[Rule] = &[
         "config.remote-script",
         Medium,
         shell_or_workflow,
-        r#"\b(?i:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b(?:[^|\n]|\\\r?\n)*?(?:https?://|\$\{?\w)(?:[^|\n]|\\\r?\n)*\|(?:\s|\\\r?\n|#[^\n]*)*(?:sudo\s+(?:(?:-[AbBEeHiKklnPSsVv]*[ugCDhprtTU]|--(?:user|group|chdir|host|prompt|role|type|other-user|close-from|command-timeout))\s+(?:"[^"\n]*"|'[^'\n]*'|[\w.$/~][\w.${}/~-]*)\s+|-[AbBEeHiKklnPSsVv]*[ugCDhprtTU](?:"[^"\n]*"|'[^'\n]*'|[^\s;|&`<>()"']+)\s+|-[AbBEeHiKklnPSsVv]+\s+|--[\w-]+=\S*\s+|--(?:preserve-env|login|shell|non-interactive|background|stdin|set-home|preserve-groups|askpass|bell|reset-timestamp|remove-timestamp)\s+)*(?:--\s+)?)?(?:[\w.$~]*/)*(?:env\s+)?(?:sh|bash|zsh|python3?|(?i:iex|invoke-expression))\b|\b(?:ba|z|da|k)?sh\s+(?:[-+]o\s+[\w-]+\s+|-[A-Za-z]+\s+)*?-[A-Za-z]*c[A-Za-z]*\s+\\?["']?(?:\$\(|`)\s*(?:curl|wget)\b(?:[^()`\n]|\([^()`\n]*\))*?(?:https?://|\$\{?\w)|(?:(?m:^)|[ \t;&|])(?:\.|source|sh|bash|zsh)\s+<\(\s*(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b[^)\n]*(?:https?://|\$\{?\w)|(?i:\b(?:iex|invoke-expression)\s*\(\s*\(*\s*(?:irm|iwr|invoke-restmethod|invoke-webrequest)\b[^)\n]*(?:https?://|\$\{?\w))|(?i:\b(?:iex|invoke-expression)\s*\(\s*\(*[^\n]{0,120}?downloadstring\s*\()"#,
+        r#"\b(?i:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b(?:[^|\n]|\\\r?\n)*?(?:https?://|\$\{?\w)(?:[^|\n]|\\\r?\n)*\|(?:\s|\\\r?\n|#[^\n]*)*(?:sudo\s+(?:(?:-[AbBEeHiKklnPSsVv]*[ugCDhprtTU]|--(?:user|group|chdir|host|prompt|role|type|other-user|close-from|command-timeout))\s+(?:"[^"\n]*"|'[^'\n]*'|[\w.$/~][\w.${}/~-]*)\s+|-[AbBEeHiKklnPSsVv]*[ugCDhprtTU](?:"[^"\n]*"|'[^'\n]*'|[^\s;|&`<>()"']+)\s+|-[AbBEeHiKklnPSsVv]+\s+|--[\w-]+=\S*\s+|--(?:preserve-env|login|shell|non-interactive|background|stdin|set-home|preserve-groups|askpass|bell|reset-timestamp|remove-timestamp)\s+)*(?:--\s+)?)?(?:[\w.$~]*/)*(?:env\s+)?(?:sh|bash|zsh|dash|ksh|python3?|node|(?i:iex|invoke-expression))\b|(?:\b(?:ba|z|da|k)?sh\s+(?:[-+]o\s+[\w-]+\s+|-[A-Za-z]+\s+)*?-[A-Za-z]*c[A-Za-z]*|\beval)\s+\\?["']?(?:\$\(|`)\s*(?:curl|wget)\b(?:[^()`\n]|\([^()`\n]*\))*?(?:https?://|\$\{?\w)|(?:(?m:^)|[ \t;&|])(?:\.|source|sh|bash|zsh)\s+<\(\s*(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b[^)\n]*(?:https?://|\$\{?\w)|(?i:\b(?:iex|invoke-expression)\s*\(\s*\(*\s*(?:irm|iwr|invoke-restmethod|invoke-webrequest)\b[^)\n]*(?:https?://|\$\{?\w))|(?i:\b(?:iex|invoke-expression)\s*\(\s*\(*[^\n]{0,120}?downloadstring\s*\()"#,
         None,
         "A script is downloaded and piped straight into a shell, with no pinning or checksum.",
         "Download to a file, verify a pinned checksum or signature, then run it; or use a package manager."
@@ -426,7 +426,10 @@ pub static RULES: &[Rule] = &[
         "config.docker-add-url",
         Low,
         dockerfile,
-        r"(?mi)^ADD\s+(?:--\S+\s+)*https?://",
+        // JSON form: a URL in any source operand counts, not just the first;
+        // the final operand is the destination, so a URL there does not.
+        // The match starts at ADD, so a --checksum= flag stays in `unless` scope.
+        r##"(?mi)^ADD\s+(?:--\S+\s+)*(?:https?://|\[\s*(?:(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|[^\s,\]]+)\s*,\s*)*(?:"https?://(?:[^"\\\n]|\\.)*"|'https?://(?:[^'\\\n]|\\.)*'|https?://[^\s,\]]+)\s*,\s*["']?[^\s,\]])"##,
         Some(r"(?i)\s--checksum="),
         "ADD downloads a remote file at build time without checking it.",
         "Use ADD --checksum=sha256:..., download with curl and verify a checksum, or COPY a vendored file."
@@ -504,8 +507,9 @@ pub static RULES: &[Rule] = &[
         // (`- /var/run/docker.sock:/var/run/docker.sock:ro`, also with a `${VAR:-default}`), a
         // Compose long volume `source:`, or a Kubernetes `hostPath` `path:`. The container side
         // (`target:`, `mountPath:`) is left out, so each mount is reported once. Docker, containerd
-        // and Podman sockets all hand over the host.
-        r#"(?m)(?:(?:^[ \t]*-[ \t]+|^[^#\n]*?[\[,][ \t]*)["']?(?:(?:/var)?/run/(?:docker\.sock|containerd/containerd\.sock|podman/podman\.sock)|\$\{\w+:?-(?:/var)?/run/(?:docker\.sock|containerd/containerd\.sock|podman/podman\.sock)\})["']?[ \t]*:|(?:^[ \t]*(?:-[ \t]+)?|[{,][ \t]*)["']?(?:source|path)["']?[ \t]*:[ \t]*["']?(?:/var)?/run/(?:docker\.sock|containerd/containerd\.sock|podman/podman\.sock)["']?[ \t]*(?:[,}#]|\r?$))"#,
+        // (also k3s's own), Podman and CRI-O sockets all hand over the host. A flow mapping only
+        // counts before a `#`, so a commented-out `# hostPath: {path: ...}` stays quiet.
+        r#"(?m)(?:(?:^[ \t]*-[ \t]+|^[^#\n]*?[\[,][ \t]*)["']?(?:(?:/var)?/run/(?:docker\.sock|(?:k3s/)?containerd/containerd\.sock|podman/podman\.sock|crio/crio\.sock)|\$\{\w+:?-(?:/var)?/run/(?:docker\.sock|(?:k3s/)?containerd/containerd\.sock|podman/podman\.sock|crio/crio\.sock)\})["']?[ \t]*:|(?:^[ \t]*(?:-[ \t]+)?|^[^#\n]*?[{,][ \t]*)["']?(?:source|path)["']?[ \t]*:[ \t]*["']?(?:/var)?/run/(?:docker\.sock|(?:k3s/)?containerd/containerd\.sock|podman/podman\.sock|crio/crio\.sock)["']?[ \t]*(?:[,}#]|\r?$))"#,
         None,
         "The host's container socket is mounted into a container, which gives it root on the host (read-only does not limit the API).",
         "Remove the socket mount. If a tool needs the API, use a socket proxy that allows only the calls it needs, or rootless mode."
@@ -523,7 +527,7 @@ pub static RULES: &[Rule] = &[
         "config.tf-public-bucket",
         High,
         terraform,
-        r#"\b(?:acl\s*=\s*"public-read(?:-write)?"|container_access_type\s*=\s*"(?:blob|container)")"#,
+        r#"\b(?:acl\s*=\s*"(?:public-read(?:-write)?|authenticated-read)"|container_access_type\s*=\s*"(?:blob|container)")"#,
         None,
         "A storage bucket is public.",
         "Make it private and serve files through a CDN or signed URLs."
@@ -585,7 +589,7 @@ pub static RULES: &[Rule] = &[
         "config.weak-tls-version",
         Medium,
         server_conf,
-        r#"(?i)(?:ssl_protocols|SSLProtocol)[^;\n]*\b(?:SSLv[23]|TLSv1|TLSv1\.1)(?:\s|;|$|["'])|SSLProtocol[^;\n]*\ball(?:\s|$|["'])"#,
+        r#"(?i)(?:ssl_protocols|SSL(?:Proxy)?Protocol)[^;\n]*\b(?:SSLv[23]|TLSv1|TLSv1\.1)(?:\s|;|$|["'])|SSL(?:Proxy)?Protocol[^;\n]*\ball(?:\s|$|["'])"#,
         None,
         "Old TLS or SSL versions are enabled; they have known attacks.",
         "Allow only TLSv1.2 and TLSv1.3."
@@ -1602,12 +1606,13 @@ fn old_tls_on(line: &str) -> bool {
         .find("ssl_protocols")
         .into_iter()
         .chain(lower.find("sslprotocol"))
+        .chain(lower.find("sslproxyprotocol"))
         .min();
     if directive.is_some_and(|at| lower[..at].contains('#')) {
         return false;
     }
     let mut words = lower.split_whitespace();
-    if words.next() != Some("sslprotocol") {
+    if !matches!(words.next(), Some("sslprotocol" | "sslproxyprotocol")) {
         return true;
     }
     if lower.trim_end().ends_with('\\') || lower.contains("${") {
@@ -1680,6 +1685,10 @@ mod tests {
             ("SSLProtocol -all +TLSv1.2 +TLSv1.3", false),
             ("SSLProtocol all -SSLv3", true),
             ("SSLProtocol all -SSLv3 -TLSv1", true),
+            ("SSLProxyProtocol all -SSLv3", true),
+            ("SSLProxyProtocol -all +TLSv1.2 +TLSv1.3", false),
+            ("  sslproxyprotocol ALL -sslv3 -tlsv1 -tlsv1.1", false),
+            ("SSLProxyProtocol TLSv1.2 TLSv1", true),
             ("SSLProtocol -all +TLSv1.1 +TLSv1.2", true),
             // A plain name replaces the set so far, as mod_ssl does: only TLSv1.2 is on.
             ("SSLProtocol TLSv1 TLSv1.2", false),
@@ -2178,6 +2187,7 @@ mod tests {
         for (line, on) in [
             ("# ssl_protocols TLSv1 TLSv1.1;", false),
             ("  #SSLProtocol all -SSLv3", false),
+            ("  #SSLProxyProtocol all -SSLv3", false),
             ("ssl_protocols TLSv1 TLSv1.1;", true),
             ("SSLProtocol all -SSLv3", true),
             ("server { ssl_protocols TLSv1; }", true),
@@ -2215,6 +2225,9 @@ mod tests {
             "curl -fsSL https://example.com/i.sh | /bin/bash",
             "curl -fsSL https://example.com/i.sh | /usr/bin/env bash",
             "curl -fsSL https://example.com/i.sh | env sh",
+            "curl -fsSL https://example.com/install.sh | dash",
+            "wget -qO- https://example.com/install.sh | ksh",
+            "curl -fsSL https://example.com/install.js | node",
             "curl -fsSL https://example.com/i.sh | sudo /bin/bash",
             "bash <(curl -fsSL https://example.com/i.sh)",
             "source <(curl -fsSL https://example.com/e.sh)",
@@ -2224,6 +2237,8 @@ mod tests {
             "iex ((New-Object System.Net.WebClient).DownloadString('https://example.com/i.ps1'))",
             "zsh <(curl -fsSL https://example.com/i.sh)",
             "bash <(curl -fsSL \"$URL\")",
+            "eval \"$(curl -fsSL https://example.com/install.sh)\"",
+            "eval \"$(wget -qO- https://example.com/install.sh)\"",
             "curl -fsSL https://example.com/i.sh | sudo -u root /bin/bash",
             "IEX (IWR $env:URL)",
             "iex (irm $url)",
@@ -2239,10 +2254,12 @@ mod tests {
             "curl -fsSL https://example.com/a | /usr/bin/tee a.txt",
             "curl -fsSL https://example.com/a | /bin/cat",
             "curl -fsSL https://example.com/a | env > env.txt",
+            "curl -fsSL https://example.com/a | dashboard-cli",
             "iex (Get-Content ./setup.ps1 -Raw)",
             "irm https://example.com/i.ps1 -OutFile i.ps1",
             "./run.sh <(curl -s https://example.com/a)",
             "diff a.sh <(curl -s https://example.com/a.sh)",
+            "eval \"$(ssh-agent -s)\"",
         ] {
             assert!(!REMOTE_SCRIPT.is_match(quiet), "{quiet}");
         }
@@ -2290,8 +2307,10 @@ mod tests {
                     "curl -fsSL https://x.io/i.sh | sh -s -- \"$#\" # install\n",
                     "sh -c \"$(curl -fsSL https://x.io/i.sh)\" # install\n",
                     "echo it\\'s fine; curl -fsSL https://x.io/i.sh | sh\n",
+                    "# eval \"$(curl https://x.io/i.sh)\"\n",
+                    "eval \"$(curl https://x.io/i.sh)\"\n",
                 ),
-                vec![4, 8, 9, 10, 11, 12, 13, 15, 17, 20, 21, 22, 25, 26, 27],
+                vec![4, 8, 9, 10, 11, 12, 13, 15, 17, 20, 21, 22, 25, 26, 27, 29],
             ),
             (
                 "i.ps1",

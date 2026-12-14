@@ -321,9 +321,9 @@ pub static RULES: &[Rule] = &[
         "code.xss-inner-html",
         Medium,
         js,
-        r"\.(?:inner|outer)HTML\s*\+?=[^=]",
+        r"\.(?:(?:inner|outer)HTML\s*\+?=[^=]|insertAdjacentHTML\s*\()",
         Some(
-            r#"^\.(?:inner|outer)HTML\s*\+?=\s*(?:(?:''|""|``|'(?:\\.|[^'\\$+])*'|"(?:\\.|[^"\\$+])*"|`(?:\\.|[^`\\$]|\$+(?:\\.|[^`${\\]))*\$*`)|(?:await\s+)?(?:[A-Za-z_$][\w$]*\.)*(?:[A-Za-z0-9_$]*_)?(?i:purify|sanitize|dompurify)[\w$]*(?:\.[A-Za-z_$][\w$]*)*(?:\s*\((?:[^()'"`]|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|\((?:[^()'"`]|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`)*\))*\))?)\s*(?:;|$|//)"#,
+            r#"(?:^\.(?:inner|outer)HTML\s*\+?=\s*(?:(?:''|""|``|'(?:\\.|[^'\\$+])*'|"(?:\\.|[^"\\$+])*"|`(?:\\.|[^`\\$]|\$+(?:\\.|[^`${\\]))*\$*`)|(?:await\s+)?(?:[A-Za-z_$][\w$]*\.)*(?:[A-Za-z0-9_$]*_)?(?i:purify|sanitize|dompurify)[\w$]*(?:\.[A-Za-z_$][\w$]*)*(?:\s*\((?:[^()'"`]|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|\((?:[^()'"`]|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`)*\))*\))?)\s*(?:;|$|//)|^\.insertAdjacentHTML\s*\(\s*(?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`)\s*,\s*(?:(?:''|""|``|'(?:\\.|[^'\\$+])*'|"(?:\\.|[^"\\$+])*"|`(?:\\.|[^`\\$]|\$+(?:\\.|[^`${\\]))*\$*`)|(?:await\s+)?(?:[A-Za-z_$][\w$]*\.)*(?:[A-Za-z0-9_$]*_)?(?i:purify|sanitize|dompurify)[\w$]*(?:\.[A-Za-z_$][\w$]*)*(?:\s*\((?:[^()'"`]|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|\((?:[^()'"`]|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`)*\))*\))?)\s*\)\s*(?:;|$|//))"#,
         ),
         "HTML is written from a variable; if it holds user input, scripts run in the page (XSS).",
         "Use textContent for text, or sanitize the HTML with a library such as DOMPurify first."
@@ -410,12 +410,13 @@ pub static RULES: &[Rule] = &[
         "Render HTML with html/template, which escapes values, or escape with html.EscapeString."
     ),
     // Python: a Django `HttpResponse`, or a Flask `make_response` / `Response`, whose body joins
-    // request input to a literal with `+` or puts it in an f-string.
+    // request input to a literal with `+` or puts it in an f-string. A Flask view can also
+    // return the string directly, so a bare `return` of the same forms counts too.
     rule!(
         "code.xss-reflected",
         Medium,
         py,
-        r#"\b(?:HttpResponse|make_response|Response)\(\s*(?:['"][^'"\n]*['"]\s*\+\s*|f['"][^'"\n]*\{\s*)request\.(?:GET|POST|args|form|values)\b"#,
+        r#"\b(?:HttpResponse|make_response|Response)\(\s*(?:['"][^'"\n]*['"]\s*\+\s*|f['"][^'"\n]*\{\s*)request\.(?:GET|POST|args|form|values)\b|\breturn\s+(?:f['"][^'"\n]*\{\s*|['"][^'"\n]*['"]\s*\+\s*)request\.(?:args|form|values)\b"#,
         None,
         "Request input is printed into the page without escaping (reflected XSS).",
         "Render the page with a template, which escapes values, or escape with django.utils.html.escape / markupsafe.escape."
@@ -435,6 +436,19 @@ pub static RULES: &[Rule] = &[
         code,
         r"(?m)(?:^|[^\w.$\n])eval\s*\(|\b(?:window|globalThis|global)\.eval\s*\(|\bnew\s+Function\s*\(",
         Some(r#"^new\s+Function\s*\(\s*(?:(?:'[^']*'|"[^"]*")\s*,?\s*)+\)"#),
+        "Code is evaluated from a string at run time; if any part comes from input, an attacker can run code.",
+        "Remove eval. Parse data with JSON.parse / json.loads, or map allowed inputs to functions."
+    ),
+    // Ruby: `eval` without parentheses (`eval params[:expr]`) and the string forms of
+    // `instance_eval` / `class_eval` / `module_eval` run a string as code the way `eval(...)`
+    // does. The block forms (`instance_eval { ... }`, `class_eval do ... end`) run no string
+    // and stay quiet, as does `eval(...)` here (the rule above already reports it).
+    rule!(
+        "code.eval",
+        High,
+        rb,
+        r"(?:(?m:^)|[^\w.$\n])eval[ \t]+[^\s({#]|\b(?:instance|class|module)_eval\s*\(\s*[^)\s]",
+        None,
         "Code is evaluated from a string at run time; if any part comes from input, an attacker can run code.",
         "Remove eval. Parse data with JSON.parse / json.loads, or map allowed inputs to functions."
     ),
@@ -507,7 +521,7 @@ pub static RULES: &[Rule] = &[
         "code.command-injection",
         High,
         py,
-        r#"\bshell\s*=\s*True|\b(?:os\.(?:system|popen)|subprocess\.(?:getoutput|getstatusoutput))\s*\(\s*(?:f["']|[A-Za-z_]|["'][^"']*["']\s*[+%]|(?:"""(?:[^"]|"[^"]|""[^"])*"""|'''(?:[^']|'[^']|''[^'])*''')\s*[+%])"#,
+        r#"\bshell\s*=\s*True|\b(?:os\.(?:system|popen)|subprocess\.(?:getoutput|getstatusoutput)|asyncio\.create_subprocess_shell)\s*\(\s*(?:f["']|[A-Za-z_]|["'][^"']*["']\s*[+%]|(?:"""(?:[^"]|"[^"]|""[^"])*"""|'''(?:[^']|'[^']|''[^'])*''')\s*[+%])"#,
         Some(r#"^\w+\.\w+\s*\(\s*(?i:rb|br|r|b|u)(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*\)"#),
         CMD_MSG,
         CMD_FIX
@@ -574,7 +588,7 @@ pub static RULES: &[Rule] = &[
         "code.command-injection",
         High,
         rb,
-        r#"\b(?:system|exec|spawn)\s*\(?\s*"[^"]*#\{|`[^`]*#\{|%x\([^)]*#\{"#,
+        r#"\b(?:system|exec|spawn|IO\.popen|Open3\.(?:capture2e|capture2|capture3|popen2|popen3|pipeline))\s*\(?\s*"[^"]*#\{|`[^`]*#\{|%x\([^)]*#\{"#,
         None,
         CMD_MSG,
         CMD_FIX
@@ -850,7 +864,7 @@ pub static RULES: &[Rule] = &[
         "code.path-traversal",
         High,
         py,
-        r"\b(?:open|send_file|send_from_directory)\s*\(\s*request\.(?:args|form|values|GET|POST|files|json)",
+        r"\b(?:open|send_file|send_from_directory)\s*\(\s*(?:os\.path\.join\s*\([^()]*?)?request\.(?:args|form|values|GET|POST|files|json)",
         None,
         "A file path comes straight from the request, so ../ can reach any file on the server (path traversal).",
         "Resolve the path against a fixed base directory and reject results outside it, or map ids to known files."
@@ -1005,7 +1019,7 @@ pub static RULES: &[Rule] = &[
         "code.tls-verify-off",
         Medium,
         code,
-        r#"rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*['"]?0|\bverify\s*=\s*False\b|InsecureSkipVerify\s*:\s*true|CURLOPT_SSL_VERIFY(?:PEER|HOST)\s*,\s*(?:false|0)\b|['"](?:verify_peer|verify_peer_name)['"]\s*=>\s*false\b|\bClient\s*\(\s*\[[^\]]*['"]verify['"]\s*=>\s*false\b|ServerCertificate(?:Custom)?ValidationCallback\s*=[^;]*=>\s*true|\bDangerousAcceptAnyServerCertificateValidator\b|(?:[^=!<>]=|=>|[\w"']:)\s*(?:::)?(?:OpenSSL::SSL::VERIFY_NONE|ssl\.CERT_NONE)\b|ssl\._create_unverified_context\s*\(|\bcheck_hostname\s*=\s*False\b"#,
+        r#"rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*['"]?0|\bverify\s*=\s*False\b|InsecureSkipVerify\s*[:=]\s*true\b|CURLOPT_SSL_VERIFY(?:PEER|HOST)\s*,\s*(?:false|0)\b|['"](?:verify_peer|verify_peer_name)['"]\s*=>\s*false\b|\bClient\s*\(\s*\[[^\]]*['"]verify['"]\s*=>\s*false\b|ServerCertificate(?:Custom)?ValidationCallback\s*=[^;]*=>\s*true|\bDangerousAcceptAnyServerCertificateValidator\b|(?:[^=!<>]=|=>|[\w"']:)\s*(?:::)?(?:OpenSSL::SSL::VERIFY_NONE|ssl\.CERT_NONE)\b|ssl\._create_unverified_context\s*\(|\bcheck_hostname\s*=\s*False\b"#,
         None,
         "TLS certificate checks are turned off, so anyone on the network can read or change the traffic.",
         "Keep verification on; for a private CA, pass its certificate (ca / verify=path) instead of disabling checks."
@@ -1028,11 +1042,22 @@ pub static RULES: &[Rule] = &[
         "MD5 and SHA-1 are broken for security use (collisions; too fast for passwords).",
         "Use SHA-256 or better for integrity, and bcrypt, scrypt or Argon2 for passwords. Ignore if this is a non-security checksum."
     ),
+    // Rust: the `md5` crate's one-shot `md5::compute` and the RustCrypto `Md5` / `Sha1`
+    // types. `Sha256::digest` and the `use` lines stay quiet.
+    rule!(
+        "code.weak-hash",
+        Low,
+        rust,
+        r"\bmd5\s*::\s*compute\s*\(|\b(?:Md5|Sha1)\s*::\s*(?:new|digest)\s*\(",
+        None,
+        "MD5 and SHA-1 are broken for security use (collisions; too fast for passwords).",
+        "Use SHA-256 or better for integrity, and bcrypt, scrypt or Argon2 for passwords. Ignore if this is a non-security checksum."
+    ),
     rule!(
         "code.weak-cipher",
         Medium,
         code,
-        r#"Cipher\.getInstance\(\s*"(?:DES|RC4|DESede|AES"|[^"]*/ECB/)|\bDES\.new\(|\bARC4\.new\(|\bMODE_ECB\b|\bmodes\.ECB\s*\(|createCipheriv\(\s*['"](?:des|rc4|aes-\d+-ecb)"#,
+        r#"Cipher\.getInstance\(\s*"(?:DES|RC4|DESede|AES"|[^"]*/ECB/)|\b(?:DES|DES3|ARC2|ARC4|Blowfish)\.new\(|\balgorithms\.(?:TripleDES|ARC4|Blowfish)\s*\(|\bMODE_ECB\b|\bmodes\.ECB\s*\(|createCipheriv\(\s*['"](?:des|rc4|aes-\d+-ecb)"#,
         None,
         "A weak cipher or ECB mode is used; ECB leaks patterns and DES/RC4 are broken.",
         "Use AES-GCM or ChaCha20-Poly1305 with a random nonce."
@@ -1097,6 +1122,17 @@ pub static RULES: &[Rule] = &[
         "A cookie is set without HttpOnly or Secure, so scripts or plain HTTP can read it.",
         "Call setSecure(true), setHttpOnly(true) and setSameSite before adding the cookie to the response."
     ),
+    // Go: an `http.Cookie` literal with `Secure: false` / `HttpOnly: false`, or the same
+    // fields assigned after the cookie is made.
+    rule!(
+        "code.insecure-cookie",
+        Low,
+        go,
+        r"\bhttp\.Cookie\s*\{[^}\n]*\b(?:Secure|HttpOnly)\s*:\s*false\b|\.\s*(?:Secure|HttpOnly)\s*=\s*false\b",
+        None,
+        "A cookie is set without HttpOnly or Secure, so scripts or plain HTTP can read it.",
+        "Set Secure: true and HttpOnly: true (and SameSite) on session cookies."
+    ),
     rule!(
         "code.jwt-none",
         High,
@@ -1128,6 +1164,18 @@ pub static RULES: &[Rule] = &[
         None,
         "JWT signatures are not checked, so anyone can forge a token.",
         "Parse with parseClaimsJws / parseSignedClaims and a verification key, so an unsigned token is refused."
+    ),
+    // Ruby (jwt gem): the third argument to `JWT.decode(token, key, verify)` turns signature
+    // checks off when it is `false`, so anyone can forge the token. A third argument of `true`
+    // and the two-argument form stay quiet.
+    rule!(
+        "code.jwt-none",
+        High,
+        rb,
+        r"\bJWT\.decode(?:\s*\(\s*|[ \t]+)(?:[^,(){}]|\([^)]*\)|\{[^}]*\})+,(?:[^,(){}]|\([^)]*\)|\{[^}]*\})+,\s*false\b",
+        None,
+        "JWT signatures are not checked, so anyone can forge a token.",
+        "Pass `true` as the verify argument to `JWT.decode` with the right key and a fixed algorithm."
     ),
     rule!(
         "code.cors-wildcard",
@@ -1209,6 +1257,18 @@ pub static RULES: &[Rule] = &[
         Medium,
         py,
         r#"(?m)^\s*app\.(?:debug\s*=\s*True\b|config\[["']DEBUG["']\]\s*=\s*True\b|config\.update\([^)]*\bDEBUG\s*=\s*True\b)"#,
+        None,
+        "The app runs in debug mode; the debugger can run code and leaks internals.",
+        "Turn debug off outside local development (read it from the environment)."
+    ),
+    // FastAPI and Starlette take the same switch in the constructor: `debug=True` sends the
+    // full traceback to the client on any error. A False value or a call without `debug`
+    // stays quiet.
+    rule!(
+        "code.debug-enabled",
+        Medium,
+        py,
+        r#"\b(?:FastAPI|Starlette)\s*\([^)]*\bdebug\s*=\s*True\b"#,
         None,
         "The app runs in debug mode; the debugger can run code and leaks internals.",
         "Turn debug off outside local development (read it from the environment)."
@@ -1331,7 +1391,7 @@ pub static RULES: &[Rule] = &[
         "code.unsafe-deserialization",
         Critical,
         php,
-        r"\bunserialize\s*\(\s*\$_(?:GET|POST|REQUEST|COOKIE)\b",
+        r"\bunserialize\s*\(\s*(?:[A-Za-z_][A-Za-z0-9_]*\s*\(\s*)*\$_(?:GET|POST|REQUEST|COOKIE)\b",
         None,
         DESER_MSG,
         DESER_FIX
@@ -1371,7 +1431,7 @@ pub static RULES: &[Rule] = &[
         "code.sql-grant-all",
         Medium,
         sql,
-        r"(?i)\bGRANT\s+ALL(?:\s+PRIVILEGES)?\s+ON\s+\*\.\*",
+        r"(?i)\bGRANT\s+ALL(?:\s+PRIVILEGES)?\s+ON\s+\*\.\*|\b(?:CREATE|ALTER)\s+(?:USER|ROLE)\b[^;]*\bSUPERUSER\b",
         None,
         "A database user gets every privilege on every database.",
         "Grant only the privileges the app needs on its own database."
@@ -1380,7 +1440,7 @@ pub static RULES: &[Rule] = &[
         "code.sql-plaintext-password",
         Medium,
         sql,
-        r#"(?i)\bIDENTIFIED\s+(?:WITH\s+(?:'[^']*'|"[^"]*"|\w+)\s+)?BY\s+(?:'([^']+)'|"([^"]+)")|\bWITH\s+PASSWORD\s+'([^']+)'|\bCREATE\s+(?:USER|ROLE)\b[^;]*\bPASSWORD\s+'([^']+)'"#,
+        r#"(?i)\bIDENTIFIED\s+(?:WITH\s+(?:'[^']*'|"[^"]*"|\w+)\s+)?BY\s+(?:'([^']+)'|"([^"]+)")|\bWITH\s+PASSWORD\s+'([^']+)'|\b(?:CREATE|ALTER)\s+(?:USER|ROLE)\b[^;]*\bPASSWORD\s+'([^']+)'|\bSET\s+PASSWORD\b[^;]*=\s*'([^']+)'"#,
         None,
         "A database password is written in a SQL file.",
         "Create users with passwords passed in at deploy time, not stored in migrations."
