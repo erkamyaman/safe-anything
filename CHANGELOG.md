@@ -7,6 +7,12 @@
   container image pulled at run time is pinned like an action. A tagged image
   (`docker://alpine:3.20`) or one pinned by digest stays quiet (#594).
 
+- Code: `code.eval` now also reports `setTimeout` and `setInterval` called with a string built
+  from a value (`setTimeout("show(" + id + ")", 100)`, a template with `${...}`), which the
+  browser compiles and runs like `eval`. A function, or a fixed string, stays quiet (#580 by @cykaan).
+- Code: `code.command-injection` now also reports PHP's backtick operator with a variable in it
+  (`` $out = `ls $dir`; ``), which runs the string as a shell command like `shell_exec`. Backticks
+  quoting names inside a SQL string stay quiet (#613 by @cykaan).
 - Code: `code.command-injection` now also reports C#'s `Process.Start` and `new ProcessStartInfo`
   when they start a shell (`cmd.exe`, `sh`, `bash`, PowerShell) with arguments built by `+` or
   an interpolated string (`Process.Start("cmd.exe", "/c dir " + folder)`) (#612 by @cykaan).
