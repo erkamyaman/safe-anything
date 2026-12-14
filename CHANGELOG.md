@@ -3,7 +3,8 @@
 ## Unreleased
 
 - Config: `config.docker-add-url` now also reports the JSON form, such as
-  `ADD ["https://example.com/tool.tar.gz", "/opt/"]`. A JSON-form local file and a
+  `ADD ["https://example.com/tool.tar.gz", "/opt/"]`, including a URL after a local
+  source. A JSON-form local file, a URL in the destination slot, and a
   `--checksum=` JSON form stay quiet (#503).
 - MCP: `scan` refuses an explicit `null` for `offline` or `include_tests` instead of reading it as
   `false`, so `offline: null` no longer turns the dependency lookup on. A server started with
