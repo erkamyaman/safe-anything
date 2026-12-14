@@ -55,3 +55,9 @@ rawHint := `cookie.Secure = false`
 sessionCookie.Secure = false
 /* cookie.Secure = false */ sessionCookie.HttpOnly = false
 hintThenLive := "cookie.Secure = false;"; sessionCookie.Secure = false
+c := &http.Cookie{Name: "session", Secure: true, HttpOnly: true}
+c.Secure = false
+c.HttpOnly = true
+settings.HttpOnly = false
+d := http.Cookie{Name: "session", Secure: true, HttpOnly: true}
+d.HttpOnly = false

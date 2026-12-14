@@ -1117,9 +1117,11 @@ pub static RULES: &[Rule] = &[
     // earlier. The literal is scanned in `go_literal_step!` steps plus nested `{...}` groups (two
     // levels, e.g. `Expires: time.Time{}` or `Unparsed: []string{"}"}`), so a nested closing
     // brace does not end the search, a field inside a nested literal, a comment or a string does
-    // not count, and the literal's own `}` still stops the match. Assignments count only on a
-    // receiver whose name contains `cookie` (any case), so an unrelated struct's `Secure` field
-    // stays quiet. `false` must be the whole value — followed by a delimiter, a comment or the
+    // not count, and the literal's own `}` still stops the match. Assignments match on any
+    // receiver here and are then kept by `keep_go_cookie_assignment` only when the receiver's
+    // name contains `cookie` (any case) or it was bound to an `http.Cookie` earlier in the
+    // file (`c := &http.Cookie{...}`), so an unrelated struct's `Secure` field stays quiet.
+    // `false` must be the whole value — followed by a delimiter, a comment or the
     // end of the line — so `false || true`, `== false` comparisons and `true` values stay quiet.
     // A match that starts inside a comment or a string (a trailing `// cookie.Secure = false`,
     // a hint string) is dropped by the `go_match_masked` check in `check`, which reads the
@@ -1138,7 +1140,7 @@ pub static RULES: &[Rule] = &[
             go_literal_step!(),
             r")*\})*\})*?",
             r"\b(?:Secure|HttpOnly)\s*:\s*false[ \t]*(?:[,;}\r\n]|//|/\*|\z)",
-            r"|\b\w*(?i:cookie)\w*\s*(?:\[[^\]\n]*\])?\s*\)?\s*\.\s*(?:Secure|HttpOnly)\s*=\s*false[ \t]*(?:[,;}\r\n]|//|/\*|\z)"
+            r"|\b\w+\s*(?:\[[^\]\n]*\])?\s*\)?\s*\.\s*(?:Secure|HttpOnly)\s*=\s*false[ \t]*(?:[,;}\r\n]|//|/\*|\z)"
         ),
         None,
         "A cookie is set without HttpOnly or Secure, so scripts or plain HTTP can read it.",
@@ -2409,6 +2411,87 @@ pub(crate) fn go_match_masked(file: &FileInfo, src: &str, at: usize, cache: &mut
 #[derive(Default)]
 pub(crate) struct GoFile {
     masked: Option<Option<String>>,
+    cookie_bindings: Option<Vec<(usize, String)>>,
+}
+
+// A name bound to an `http.Cookie`: assigned a literal or `new(http.Cookie)`
+// (`c := &http.Cookie{...}`, `c = http.Cookie{...}`), or declared with the type
+// (`var c *http.Cookie`, a `c http.Cookie` parameter).
+static GO_COOKIE_BINDING: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"\b([A-Za-z_]\w*)\s*(?::=|=)\s*(?:&\s*)?http\s*\.\s*Cookie\s*\{|\b([A-Za-z_]\w*)\s*(?::=|=)\s*new\s*\(\s*http\s*\.\s*Cookie\s*\)|(?:\bvar\s+|[(,]\s*)([A-Za-z_]\w*)\s+\*?\s*http\s*\.\s*Cookie\b",
+    )
+    .expect("go cookie binding regex")
+});
+
+/// Whether a Go `code.insecure-cookie` match is a `.Secure = false` / `.HttpOnly = false`
+/// assignment on a cookie: the receiver's name contains `cookie`, or the receiver was bound
+/// to an `http.Cookie` earlier in the file, so `c := &http.Cookie{...}; c.Secure = false`
+/// counts while an unrelated `settings.Secure = false` stays quiet. Literal matches and
+/// non-Go files are kept; the binding search runs on the masked source, so a construction
+/// named only in a comment or a string binds nothing.
+pub(crate) fn keep_go_cookie_assignment(
+    file: &FileInfo,
+    src: &str,
+    at: usize,
+    matched: &str,
+    cache: &mut GoFile,
+) -> bool {
+    if !go(file) {
+        return true;
+    }
+    let m = matched.trim_start();
+    let name_len = m
+        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .unwrap_or(m.len());
+    if name_len == 0 {
+        return true;
+    }
+    let receiver = &m[..name_len];
+    let mut rest = m[name_len..].trim_start();
+    if let Some(indexed) = rest.strip_prefix('[') {
+        let Some(close) = indexed.find(']') else {
+            return true;
+        };
+        rest = indexed[close + 1..].trim_start();
+    }
+    if let Some(paren) = rest.strip_prefix(')') {
+        rest = paren.trim_start();
+    }
+    // The literal branch continues `.Cookie{`; only `.Secure` / `.HttpOnly` is an assignment.
+    let Some(field) = rest.strip_prefix('.').map(str::trim_start) else {
+        return true;
+    };
+    if !(field.starts_with("Secure") || field.starts_with("HttpOnly")) {
+        return true;
+    }
+    if receiver.to_ascii_lowercase().contains("cookie") {
+        return true;
+    }
+    if cache.masked.is_none() {
+        cache.masked = Some(go_masked(src));
+    }
+    let Some(code) = cache.masked.as_ref().and_then(|masked| masked.as_deref()) else {
+        return false;
+    };
+    // `x.c.Secure` sets a field named `c`, not the bound variable `c`.
+    if prev_non_space(code.as_bytes(), at.min(code.len())) == Some(b'.') {
+        return false;
+    }
+    if cache.cookie_bindings.is_none() {
+        let bindings = GO_COOKIE_BINDING
+            .captures_iter(code)
+            .filter_map(|caps| caps.get(1).or_else(|| caps.get(2)).or_else(|| caps.get(3)))
+            .filter(|name| prev_non_space(code.as_bytes(), name.start()) != Some(b'.'))
+            .map(|name| (name.start(), name.as_str().to_string()))
+            .collect();
+        cache.cookie_bindings = Some(bindings);
+    }
+    cache.cookie_bindings.as_ref().is_some_and(|bindings| {
+        bindings
+            .iter()
+            .any(|(pos, name)| *pos < at && name == receiver)
+    })
 }
 
 pub(crate) fn keep_java_input_flow(

@@ -1372,6 +1372,13 @@ pub fn check(file: &FileInfo, src: &str, include_tests: bool) -> Vec<Finding> {
                 pos = next_after_start;
                 continue;
             }
+            // A Go `.Secure = false` on a receiver that is neither cookie-named nor bound to
+            // an `http.Cookie` earlier in the file sets some other struct's field.
+            if c.rule.id == "code.insecure-cookie"
+                && !code::keep_go_cookie_assignment(file, src, at, m.as_str(), &mut go_file)
+            {
+                continue;
+            }
             if matches!(
                 c.rule.id,
                 "code.command-injection" | "code.xss-reflected" | "code.path-traversal"
