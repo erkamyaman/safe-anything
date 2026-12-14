@@ -245,6 +245,8 @@ api/main.rs:7 code.sql-injection
 api/main.rs:8 code.sql-injection
 api/main.rs:12 code.tls-verify-off
 api/main.rs:13 code.tls-verify-off
+api/main.rs:15 code.weak-hash
+api/main.rs:16 code.weak-hash
 api/tls.rb:1 code.tls-verify-off
 api/tls.rb:3 code.tls-verify-off
 api/tls.rb:4 code.tls-verify-off
@@ -263,6 +265,7 @@ api/Users.cs:16 code.tls-verify-off
 api/handler.go:22 code.weak-hash
 api/handler.go:23 code.weak-hash
 api/handler.go:25 code.weak-hash
+api/handler.go:26 code.insecure-cookie
 api/hash.rb:1 code.weak-hash
 api/hash.rb:2 code.weak-hash
 api/views.py:55 code.tls-verify-off
@@ -323,6 +326,8 @@ web/app.js:90 code.cors-wildcard
 api/views.py:84 code.cors-wildcard
 api/views.py:85 code.cors-wildcard
 api/views.py:87 code.weak-cipher
+api/views.py:102 code.weak-cipher
+api/views.py:103 code.weak-cipher
 api/views.py:89 code.unsafe-deserialization
 api/views.py:90 code.unsafe-deserialization
 api/views.py:91 code.unsafe-deserialization
@@ -386,6 +391,7 @@ api/greet.go:14 code.xss-reflected
 api/greet.py:7 code.xss-reflected
 api/greet.py:11 code.xss-reflected
 api/greet.py:15 code.xss-reflected
+api/greet.py:27 code.xss-reflected
 api/download.php:2 code.path-traversal
 api/download.php:3 code.path-traversal
 api/download.php:4 code.path-traversal
@@ -397,3 +403,14 @@ api/downloads_controller.rb:3 code.path-traversal
 api/downloads_controller.rb:7 code.path-traversal
 web/app.js:111 code.jwt-none
 web/app.js:112 code.eval
+api/views.py:100 code.command-injection
+api/views.py:96 code.debug-enabled
+api/views.py:97 code.debug-enabled
+api/downloads_controller.rb:18 code.command-injection
+api/views.py:101 code.path-traversal
+web/app.js:113 code.xss-inner-html
+api/index.php:27 code.unsafe-deserialization
+api/users_controller.rb:13 code.eval
+api/users_controller.rb:14 code.eval
+api/users_controller.rb:15 code.jwt-none
+api/handler.go:27 code.tls-verify-off
