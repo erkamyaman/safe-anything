@@ -378,7 +378,6 @@ fn gitignore_must_really_match_env() {
 
 #[test]
 fn code() {
-    check("code");
     // PHP TLS switches that the fixture also covers. Checked inline so this test
     // fails on a rule that misses them, whatever the fixture files contain.
     let dir = common::TempDir::new("php-tls");
@@ -412,6 +411,90 @@ fn code() {
     .into_iter()
     .collect();
     assert_eq!(found, expected, "PHP TLS verification switched off");
+    // Python shell commands built with str.format(). Checked inline so this test
+    // fails on a rule that misses them, whatever the fixture files contain.
+    let dir = common::TempDir::new("py-format");
+    let root = dir.path();
+    let py = "import os, subprocess\n\
+host = input()\n\
+os.system(\"ping -c 1 %s\" % host)\n\
+os.system(\"ping -c 1 {}\".format(host))\n\
+out = os.popen(\"dig {}\".format(host)).read()\n\
+out = subprocess.getoutput(\"whois {}\".format(host))\n\
+os.system(\"ping -c 1 localhost\")\n\
+subprocess.run([\"ping\", \"-c\", \"1\", host])\n\
+os.system(\"ls\".format())\n";
+    std::fs::write(root.join("cmd.py"), py).unwrap();
+    let report = safe_anything::scan(root, &safe_anything::Options::offline()).unwrap();
+    let found: BTreeSet<String> = report
+        .findings
+        .iter()
+        .filter(|f| f.rule == "code.command-injection")
+        .map(|f| format!("{}:{}", f.path, f.line))
+        .collect();
+    let expected: BTreeSet<String> = ["cmd.py:3", "cmd.py:4", "cmd.py:5", "cmd.py:6"]
+        .into_iter()
+        .map(String::from)
+        .collect();
+    assert_eq!(
+        found, expected,
+        "Python .format() shell commands not reported"
+    );
+    check("code");
+}
+
+#[test]
+fn code_python_request_format() {
+    // Lines 9, 13, 17, 20 and 23 put request input into HTML with an f-string, `%` or `.format(`.
+    // Line 26 passes the value through escape() first and must stay quiet.
+    let lines = [
+        "from flask import Flask, request",
+        "from django.http import HttpResponse",
+        "from django.utils.html import escape",
+        "",
+        "app = Flask(__name__)",
+        "",
+        "@app.route(\"/a\")",
+        "def a():",
+        "    return f\"<h1>Hello {request.args['name']}</h1>\"",
+        "",
+        "@app.route(\"/b\")",
+        "def b():",
+        "    return \"<h1>Hello %s</h1>\" % request.args[\"name\"]",
+        "",
+        "@app.route(\"/c\")",
+        "def c():",
+        "    return \"<h1>Hello {}</h1>\".format(request.args[\"name\"])",
+        "",
+        "def d(request):",
+        "    return HttpResponse(\"<h1>Hello %s</h1>\" % request.GET[\"name\"])",
+        "",
+        "def e(request):",
+        "    return HttpResponse(\"<h1>Hello {}</h1>\".format(request.GET.get(\"name\")))",
+        "",
+        "def f(request):",
+        "    return HttpResponse(\"<h1>Hello %s</h1>\" % escape(request.GET[\"name\"]))",
+    ];
+    let dir = common::TempDir::new("py-request-format");
+    let root = dir.path();
+    std::fs::write(root.join("views.py"), lines.join("\n") + "\n").unwrap();
+    let report = safe_anything::scan(root, &safe_anything::Options::offline()).unwrap();
+    let found: BTreeSet<String> = report
+        .findings
+        .iter()
+        .filter(|f| f.rule == "code.xss-reflected")
+        .map(|f| format!("{}:{} {}", f.path, f.line, f.rule))
+        .collect();
+    let expected: BTreeSet<String> = [9, 13, 17, 20, 23]
+        .iter()
+        .map(|l| format!("views.py:{l} code.xss-reflected"))
+        .collect();
+    let missing: Vec<_> = expected.difference(&found).collect();
+    let extra: Vec<_> = found.difference(&expected).collect();
+    assert!(
+        missing.is_empty() && extra.is_empty(),
+        "missing (not found): {missing:#?}\nextra (false positives): {extra:#?}"
+    );
 }
 
 #[test]
