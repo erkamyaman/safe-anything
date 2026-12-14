@@ -410,13 +410,13 @@ pub static RULES: &[Rule] = &[
         "Render HTML with html/template, which escapes values, or escape with html.EscapeString."
     ),
     // Python: a Django `HttpResponse`, or a Flask `make_response` / `Response`, whose body joins
-    // request input to a literal with `+` or puts it in an f-string. A Flask view can also
-    // return the string directly, so a bare `return` of the same forms counts too.
+    // request input to a literal with `+`, `%` or `.format(`, or puts it in an f-string. A Flask
+    // view can also return the string directly, so a bare `return` of the same forms counts too.
     rule!(
         "code.xss-reflected",
         Medium,
         py,
-        r#"\b(?:HttpResponse|make_response|Response)\(\s*(?:['"][^'"\n]*['"]\s*\+\s*|f['"][^'"\n]*\{\s*)request\.(?:GET|POST|args|form|values)\b|\breturn\s+(?:f['"][^'"\n]*\{\s*|['"][^'"\n]*['"]\s*\+\s*)request\.(?:args|form|values)\b"#,
+        r#"\b(?:HttpResponse|make_response|Response)\(\s*(?:['"][^'"\n]*['"]\s*(?:\+|%|\.format\()\s*|f['"][^'"\n]*\{\s*)request\.(?:GET|POST|args|form|values)\b|\breturn\s+(?:f['"][^'"\n]*\{\s*|['"][^'"\n]*['"]\s*(?:\+|%|\.format\()\s*)request\.(?:args|form|values)\b"#,
         None,
         "Request input is printed into the page without escaping (reflected XSS).",
         "Render the page with a template, which escapes values, or escape with django.utils.html.escape / markupsafe.escape."
@@ -533,7 +533,7 @@ pub static RULES: &[Rule] = &[
         "code.command-injection",
         High,
         py,
-        r#"\bshell\s*=\s*True|\b(?:os\.(?:system|popen)|subprocess\.(?:getoutput|getstatusoutput)|asyncio\.create_subprocess_shell)\s*\(\s*(?:f["']|[A-Za-z_]|["'][^"']*["']\s*[+%]|(?:"""(?:[^"]|"[^"]|""[^"])*"""|'''(?:[^']|'[^']|''[^'])*''')\s*[+%])"#,
+        r#"\bshell\s*=\s*True|\b(?:os\.(?:system|popen)|subprocess\.(?:getoutput|getstatusoutput)|asyncio\.create_subprocess_shell)\s*\(\s*(?:f["']|[A-Za-z_]|["'][^"']*["']\s*(?:[+%]|\.format\(\s*[^)\s])|(?:"""(?:[^"]|"[^"]|""[^"])*"""|'''(?:[^']|'[^']|''[^'])*''')\s*[+%])"#,
         Some(r#"^\w+\.\w+\s*\(\s*(?i:rb|br|r|b|u)(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*\)"#),
         CMD_MSG,
         CMD_FIX
@@ -962,7 +962,7 @@ pub static RULES: &[Rule] = &[
         "code.ssrf",
         High,
         py,
-        r"\b(?:requests\.(?:get|post|put|head|request)|urlopen|httpx\.(?:get|post))\s*\(\s*request\.(?:args|form|values|GET|POST|json)",
+        r"\b(?:requests\.(?:get|post|put|patch|delete|head|options|request)|urlopen|httpx\.(?:get|post|put|patch|delete|head|options))\s*\(\s*request\.(?:args|form|values|GET|POST|json)",
         None,
         "The server fetches a URL taken from the request, so users can reach internal services (SSRF).",
         "Allow only known hosts, block private and link-local addresses, and never pass the raw URL through."
@@ -1056,10 +1056,22 @@ pub static RULES: &[Rule] = &[
         "code.tls-verify-off",
         Medium,
         code,
-        r#"rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*['"]?0|\bverify\s*=\s*False\b|InsecureSkipVerify\s*[:=]\s*true\b|CURLOPT_SSL_VERIFY(?:PEER|HOST)\s*,\s*(?:false|0)\b|['"](?:verify_peer|verify_peer_name)['"]\s*=>\s*false\b|\bClient\s*\(\s*\[[^\]]*['"]verify['"]\s*=>\s*false\b|ServerCertificate(?:Custom)?ValidationCallback\s*=[^;]*=>\s*true|\bDangerousAcceptAnyServerCertificateValidator\b|(?:[^=!<>]=|=>|[\w"']:)\s*(?:::)?(?:OpenSSL::SSL::VERIFY_NONE|ssl\.CERT_NONE)\b|ssl\._create_unverified_context\s*\(|\bcheck_hostname\s*=\s*False\b"#,
+        r#"rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*['"]?0|\bverify\s*=\s*False\b|InsecureSkipVerify\s*[:=]\s*true\b|CURLOPT_SSL_VERIFY(?:PEER|HOST)\s*,\s*(?:false|0)\b|['"](?:verify_peer|verify_peer_name)['"]\s*=>\s*false\b|\bClient\s*\(\s*\[[^\]]*['"]verify['"]\s*=>\s*false\b|ServerCertificate(?:Custom)?ValidationCallback\s*=[^;]*=>\s*true|\bDangerousAcceptAnyServerCertificateValidator\b|(?:[^=!<>]=|=>|[\w"']:)\s*(?:::)?(?:OpenSSL::SSL::VERIFY_NONE|ssl\.CERT_NONE)\b|ssl\._create_unverified_context\s*\(|\bcheck_hostname\s*=\s*False\b|\bNoopHostnameVerifier\s*(?:\.\s*INSTANCE\b|\()|\bALLOW_ALL_HOSTNAME_VERIFIER\b"#,
         None,
         "TLS certificate checks are turned off, so anyone on the network can read or change the traffic.",
         "Keep verification on; for a private CA, pass its certificate (ca / verify=path) instead of disabling checks."
+    ),
+    // aiohttp turns certificate checks off with `ssl=False` on a request or a `TCPConnector`
+    // (and the older `verify_ssl=False`), urllib3 with `cert_reqs="CERT_NONE"`. A bare
+    // `ssl=False` elsewhere (a database driver's switch for TLS itself) stays quiet.
+    rule!(
+        "code.tls-verify-off",
+        Medium,
+        py,
+        r#"\bverify_ssl\s*=\s*False\b|\b(?:TCPConnector|\.(?:get|post|put|patch|delete|head|options|request|ws_connect))\s*\([^)\n]*\bssl\s*=\s*False\b|\bcert_reqs\s*=\s*['"](?:CERT_NONE|none)['"]"#,
+        None,
+        "TLS certificate checks are turned off, so anyone on the network can read or change the traffic.",
+        "Keep verification on; for a private CA, pass an ssl.SSLContext loaded with its certificate instead of disabling checks."
     ),
     rule!(
         "code.tls-verify-off",
@@ -1169,6 +1181,18 @@ pub static RULES: &[Rule] = &[
         None,
         "A cookie is set without HttpOnly or Secure, so scripts or plain HTTP can read it.",
         "Set Secure: true and HttpOnly: true (and SameSite) on session cookies."
+    ),
+    // C#: ASP.NET Core `CookieOptions` / `HttpCookie` with `HttpOnly = false` or
+    // `Secure = false`, and `CookieSecurePolicy.None`. `Secure = false` counts only after a
+    // cookie on the same line, so another object's `Secure` stays quiet.
+    rule!(
+        "code.insecure-cookie",
+        Low,
+        cs,
+        r"\bHttpOnly\s*=\s*false\b|(?i:cookie)[^;\n]{0,200}?\bSecure\s*=\s*false\b|\bCookieSecurePolicy\.None\b",
+        None,
+        "A cookie is set without HttpOnly or Secure, so scripts or plain HTTP can read it.",
+        "Set HttpOnly = true and Secure = true (and SameSite) on session cookies."
     ),
     rule!(
         "code.jwt-none",
