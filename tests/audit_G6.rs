@@ -364,11 +364,44 @@ fn a6_10_a_plain_sslprotocol_all_is_reported() {
             "SSLProtocol -all +TLSv1.2 +TLSv1.3\n",
             "SSLProtocol all -SSLv3 -TLSv1 -TLSv1.1\n",
             "# SSLProtocol all\n",
+            "SSLProxyProtocol all -SSLv3\n",
+            "SSLProxyProtocol -all +TLSv1.2 +TLSv1.3\n",
+            "# SSLProxyProtocol all\n",
         ),
     )]);
     assert_eq!(
         only(&found, "weak-tls-version"),
-        ["ssl.conf:1", "ssl.conf:2", "ssl.conf:3", "ssl.conf:4"]
+        [
+            "ssl.conf:1",
+            "ssl.conf:2",
+            "ssl.conf:3",
+            "ssl.conf:4",
+            "ssl.conf:8"
+        ]
+    );
+}
+
+#[test]
+fn a6_12_nginx_image_templates_are_read_like_conf_files() {
+    let conf = concat!(
+        "server {\n",
+        "    listen 443 ssl;\n",
+        "    server_name ${NGINX_HOST};\n",
+        "    ssl_protocols TLSv1 TLSv1.1 TLSv1.2;\n",
+        "    location /files { autoindex on; }\n",
+        "}\n",
+    );
+    let found = scan(&[
+        ("templates/default.conf.template", conf),
+        ("templates/email.html.template", conf),
+    ]);
+    assert_eq!(
+        only(&found, "weak-tls-version"),
+        ["templates/default.conf.template:4"]
+    );
+    assert_eq!(
+        only(&found, "nginx-autoindex"),
+        ["templates/default.conf.template:5"]
     );
 }
 

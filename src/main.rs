@@ -524,7 +524,10 @@ fn main() -> ExitCode {
         };
         serde_json::to_string_pretty(&json).unwrap() + "\n"
     } else {
-        let color = std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
+        let color = colors_enabled(
+            std::io::stdout().is_terminal(),
+            std::env::var_os("NO_COLOR").as_deref(),
+        );
         report::terminal(&report, &report::Style { color })
     };
     if let Err(e) = print_out(&text) {
@@ -553,6 +556,13 @@ fn main() -> ExitCode {
     } else {
         ExitCode::SUCCESS
     }
+}
+
+/// Colors are on only on a terminal, and only while `NO_COLOR` is unset or
+/// empty: the no-color.org convention is that a present, non-empty value
+/// turns them off, so an empty `NO_COLOR=` keeps them on.
+fn colors_enabled(is_terminal: bool, no_color: Option<&std::ffi::OsStr>) -> bool {
+    is_terminal && no_color.is_none_or(|value| value.is_empty())
 }
 
 #[cfg(test)]
@@ -729,6 +739,16 @@ mod tests {
         assert!(cli.command.is_none() && cli.path == Path::new("./mcp"));
         let cli = Cli::try_parse_from(["safe-anything"]).unwrap();
         assert!(cli.command.is_none() && cli.path == Path::new("."));
+    }
+
+    #[test]
+    fn empty_no_color_keeps_colors_on() {
+        use std::ffi::OsStr;
+        assert!(!colors_enabled(false, None));
+        assert!(!colors_enabled(false, Some(OsStr::new(""))));
+        assert!(colors_enabled(true, None));
+        assert!(colors_enabled(true, Some(OsStr::new(""))));
+        assert!(!colors_enabled(true, Some(OsStr::new("1"))));
     }
 
     #[test]
