@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Code: `code.tls-verify-off` now also reports Java's `NoopHostnameVerifier` (`.INSTANCE` or `new`)
+  and `ALLOW_ALL_HOSTNAME_VERIFIER`, which accept a certificate for any host name. The import and
+  `DefaultHostnameVerifier` stay quiet.
 - MCP: `initialize` answers with a protocol version the server supports (`2025-06-18`,
   `2025-03-26` or `2024-11-05`) instead of echoing back whatever the client sent; an unknown
   or missing version gets `2025-06-18` (#492 by @anhnt256).
