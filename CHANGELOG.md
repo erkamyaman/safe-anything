@@ -4,7 +4,7 @@
 
 - Mobile: `mobile.android-cleartext` now also reads Expo's `app.json`, `app.config.js` and
   `app.config.ts`, and reports `usesCleartextTraffic` (quoted key or not) set to `true`, as the
-  `expo-build-properties` plugin writes it into the manifest. `false` stays quiet (#600).
+  `expo-build-properties` plugin writes it into the manifest. `false` stays quiet (#600 by @kanalia7355).
 - Config: `config.tf-public-bucket` now also reports a Google Cloud Storage bucket opened to
   `allUsers` or `allAuthenticatedUsers` through `google_storage_bucket_iam_member` or
   `google_storage_bucket_iam_binding`. The same member on another resource, such as a public
