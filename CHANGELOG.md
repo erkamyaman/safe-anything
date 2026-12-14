@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Config: `config.gha-unpinned-action` now also reports `uses: docker://...` when the image has
+  no tag or the tag is `latest`, quoted or not and with a registry host and port in front, so a
+  container image pulled at run time is pinned like an action. A tagged image
+  (`docker://alpine:3.20`) or one pinned by digest stays quiet (#594).
+
 - MCP: `initialize` answers with a protocol version the server supports (`2025-06-18`,
   `2025-03-26` or `2024-11-05`) instead of echoing back whatever the client sent; an unknown
   or missing version gets `2025-06-18` (#492 by @anhnt256).

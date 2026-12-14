@@ -465,10 +465,13 @@ pub static RULES: &[Rule] = &[
         "config.gha-unpinned-action",
         Medium,
         workflow_or_action,
-        r#"(?m)^[ \t]*(?:-[ \t]+)?["']?uses["']?[ \t]*:[ \t]*["']?[\w.\-]+/[\w./\-]+@(?:main|master|dev|develop|HEAD|latest)(?:["'\s]|$)"#,
+        // A `docker://` image is pinned by its tag or digest, not by an `@ref`:
+        // no tag (a registry port, `host:5000/app`, is not a tag) or `:latest`
+        // moves, a version tag or `@sha256:` digest does not.
+        r#"(?m)^[ \t]*(?:-[ \t]+)?["']?uses["']?[ \t]*:[ \t]*["']?(?:[\w.\-]+/[\w./\-]+@(?:main|master|dev|develop|HEAD|latest)|docker://(?:[\w.\-]+(?::\d+)?/)?[\w.\-]+(?:/[\w.\-]+)*(?::latest)?)(?:["'\s,}\]]|$)"#,
         None,
-        "A third-party action runs from a moving branch, so any push to it runs in your CI with your secrets.",
-        "Pin the action to a full commit SHA."
+        "A third-party action runs from a moving branch or an unpinned container image, so any push to it runs in your CI with your secrets.",
+        "Pin the action to a full commit SHA, or the image to a version tag or digest."
     ),
     rule!(
         "config.gha-script-injection",

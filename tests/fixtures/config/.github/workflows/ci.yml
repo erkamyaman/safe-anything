@@ -7,6 +7,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: some-org/deploy-action@main
       - uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a
+      - uses: docker://ghcr.io/some-org/linter:latest
+      - uses: 'docker://registry.example.com:5000/team/formatter'
+      - uses: docker://alpine:3.20
+      - uses: docker://alpine@sha256:24454f830cdb571e2c4ad15481119c43b3cafd48dd869a9b2945d1036d1dc68d
       - run: echo "${{ github.event.pull_request.title }}"
       - run: echo "${{ github.sha }}"
         with:
