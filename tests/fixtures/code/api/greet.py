@@ -25,3 +25,7 @@ def plain(request):
 
 def flask_return(request):
     return f"<p>{request.args['q']}</p>"
+
+
+def flask_percent(request):
+    return "<p>%s</p>" % request.args["q"]

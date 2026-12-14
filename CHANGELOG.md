@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Code: `code.xss-reflected` now also reports Python request input put into HTML with `%` or
+  `.format(` in a Flask `return` or in `HttpResponse(` / `make_response(` / `Response(`, like the
+  f-string and `+` forms; a value passed through `escape(...)` first stays quiet (#585).
 - MCP: `initialize` answers with a protocol version the server supports (`2025-06-18`,
   `2025-03-26` or `2024-11-05`) instead of echoing back whatever the client sent; an unknown
   or missing version gets `2025-06-18` (#492 by @anhnt256).
