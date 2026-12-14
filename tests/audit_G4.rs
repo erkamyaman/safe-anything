@@ -423,6 +423,36 @@ fn mobile_gaps_are_detected() {
         ),
         (
             "A.kt",
+            "file.setReadable(true, false)\n",
+            "mobile.world-readable",
+        ),
+        (
+            "A.kt",
+            "file.setWritable( true ,false )\n",
+            "mobile.world-readable",
+        ),
+        (
+            "A.kt",
+            "file.setExecutable(true,\tfalse)\n",
+            "mobile.world-readable",
+        ),
+        (
+            "A.java",
+            "f.setReadable(true, false);\n",
+            "mobile.world-readable",
+        ),
+        (
+            "A.java",
+            "f.setWritable(true, false);\n",
+            "mobile.world-readable",
+        ),
+        (
+            "A.java",
+            "f.setExecutable(true, false);\n",
+            "mobile.world-readable",
+        ),
+        (
+            "A.kt",
             "webView.settings.allowFileAccessFromFileURLs = true\n",
             "mobile.webview-file-access",
         ),
@@ -555,6 +585,21 @@ fn mobile_false_positive_guards() {
             "Viewer.kt",
             "val fileAccess = webView.settings.allowFileAccessFromFileURLs\n",
             "mobile.webview-file-access",
+        ),
+        (
+            "A.kt",
+            "file.setReadable(true)\nfile.setReadable(true, true)\nfile.setWritable(false, false)\nfile.setExecutable(true)\n",
+            "mobile.world-readable",
+        ),
+        (
+            "A.java",
+            "// f.setReadable(true, false);\n/* f.setWritable(true, false); */\nLog.d(TAG, \"setExecutable(true, false)\");\n",
+            "mobile.world-readable",
+        ),
+        (
+            "A.kt",
+            "// file.setReadable(true, false)\nLog.d(TAG, \"setWritable(true, false)\")\n",
+            "mobile.world-readable",
         ),
         (
             "Viewer.kt",

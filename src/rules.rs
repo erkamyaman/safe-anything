@@ -1393,6 +1393,13 @@ pub fn check(file: &FileInfo, src: &str, include_tests: bool) -> Vec<Finding> {
             {
                 continue;
             }
+            // A world-readable mode or File.set*(true, false) call inside a string or comment runs nothing.
+            if c.rule.id == "mobile.world-readable"
+                && code::jvm_match_masked(file, src, at, &mut java_file)
+            {
+                pos = next_after_start;
+                continue;
+            }
             // A Java jwt-none method name inside a string or comment parses nothing.
             if c.rule.id == "code.jwt-none"
                 && code::java_match_masked(file, src, at, &mut java_file)
