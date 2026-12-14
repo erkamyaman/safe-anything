@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Config: `config.weak-tls-version` now also reads Apache `SSLProxyProtocol`, so
+  `SSLProxyProtocol all -SSLv3` is reported. `SSLProxyProtocol -all +TLSv1.2 +TLSv1.3` and
+  commented-out lines stay quiet (#504).
 - MCP: `scan` refuses an explicit `null` for `offline` or `include_tests` instead of reading it as
   `false`, so `offline: null` no longer turns the dependency lookup on. A server started with
   `mcp --offline` still scans offline whatever the flag says (#392 by @Manoj7ar).
