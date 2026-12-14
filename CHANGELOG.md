@@ -5,6 +5,57 @@
 - Config: `config.remote-script` now also reports a download piped to `dash`, `ksh` or `node`,
   matching `agent.remote-script`. A look-alike such as `dashboard-cli` stays quiet
   (#502 by @kanalia7355).
+- Code: `code.tls-verify-off` now also reports Go's `cfg.InsecureSkipVerify = true` set as a
+  field after the `tls.Config` is made, not only the struct-literal form. Setting it to `false`
+  and comparing with `== true` stay quiet (#512 by @anhnt256).
+- Config: `config.docker-socket-mount` now also reports the k3s containerd socket
+  (`/run/k3s/containerd/containerd.sock`) and the CRI-O socket (`/run/crio/crio.sock`), with or
+  without `/var`, in Compose volumes and Kubernetes `hostPath` (#507 by @slvs26).
+- Code: `code.jwt-none` now also reports Ruby's `JWT.decode(token, key, false)`, where the
+  `false` verify argument turns signature checks off. A third argument of `true` and the
+  two-argument form stay quiet (#516 by @anhnt256).
+- Code: `code.eval` in Ruby now also reports `eval` without parentheses (`eval params[:expr]`)
+  and the string forms of `instance_eval`, `class_eval` and `module_eval`. The block forms
+  (`instance_eval { ... }`, `class_eval do`) stay quiet (#518 by @anhnt256).
+- Config: `config.docker-add-url` now also reports the JSON form, such as
+  `ADD ["https://example.com/tool.tar.gz", "/opt/"]`, including a URL after a local
+  source. A JSON-form local file, a URL in the destination slot, and a
+  `--checksum=` JSON form stay quiet (#503 by @kanalia7355).
+- CLI: an empty `NO_COLOR=` no longer turns terminal colors off; only a present, non-empty
+  `NO_COLOR` does, as no-color.org specifies (#497 by @kanalia7355).
+- Config: `config.tf-public-bucket` now also reports `acl = "authenticated-read"`, which gives
+  read access to any AWS account. `acl = "private"` and commented-out lines stay quiet
+  (#506 by @kanalia7355).
+- Code: `code.weak-hash` now also scans Rust files, reporting `md5::compute(...)` and the
+  RustCrypto `Md5` / `Sha1` types (`Md5::new()`, `Md5::digest(...)`, `Sha1::new()`,
+  `Sha1::digest(...)`). `Sha256::digest(...)` stays quiet (#514 by @kanalia7355).
+- Code: `code.unsafe-deserialization` in PHP now also reports a request superglobal wrapped in
+  decoder calls inside `unserialize(...)`, such as `unserialize(base64_decode($_COOKIE[...]))`
+  and nested `gzuncompress(base64_decode(...))`. `json_decode(...)` stays quiet (#519 by @anhnt256).
+- Code: `code.xss-inner-html` now also reports `insertAdjacentHTML(position, html)` when the
+  HTML argument is a variable or interpolated template, like the same value assigned to
+  `innerHTML`. A plain static string and a `DOMPurify.sanitize(...)` value stay quiet, as does
+  `insertAdjacentText(...)` (#510 by @anhnt256).
+- Mobile: `mobile.android-debuggable` now also reads `build.gradle` and `build.gradle.kts`,
+  reporting `debuggable true`, `debuggable = true` and `isDebuggable = true` inside a `release`
+  build type, which ships a debuggable APK. The same line in a `debug` build type stays quiet, and
+  the manifest check is unchanged (#500 by @omarelshamy25x).
+- Code: `code.path-traversal` in Python now also reports a request value inside an
+  `os.path.join(...)` passed to `open(...)`, `send_file(...)` or
+  `send_from_directory(...)`; `os.path.basename(...)` and fixed joins stay quiet (#522 by @anhnt256).
+- Code: `code.command-injection` in Ruby now also reports `IO.popen(...)` and the
+  `Open3` helpers (`capture2`, `capture2e`, `capture3`, `popen2`, `popen3`, `pipeline`)
+  with an interpolated command string; argument-list forms stay quiet (#521 by @anhnt256).
+- Code: `code.command-injection` in Python now also reports `asyncio.create_subprocess_shell(...)`
+  with a dynamic command, like `os.system(...)`; `create_subprocess_exec(...)` and fixed strings
+  stay quiet (#520 by @anhnt256).
+- Skill: step 5 now says to silence a false positive with `safe-anything:ignore` plus the
+  rule id of that finding, so other findings on the same line still show (#496 by @anhnt256).
+- Code: `code.insecure-cookie` now also reports Go `http.Cookie` literals with
+  `Secure: false` or `HttpOnly: false`, and `.Secure = false` / `.HttpOnly = false`
+  assignments. `Secure: true, HttpOnly: true` stays quiet (#515 by @anhnt256).
+- Code: `code.debug-enabled` now also reports `FastAPI(debug=True)` and `Starlette(debug=True)`
+  constructor calls (`debug=False` and calls without `debug` stay quiet) (#517 by @Jackzigen).
 - MCP: `scan` refuses an explicit `null` for `offline` or `include_tests` instead of reading it as
   `false`, so `offline: null` no longer turns the dependency lookup on. A server started with
   `mcp --offline` still scans offline whatever the flag says (#392 by @Manoj7ar).

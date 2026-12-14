@@ -69,6 +69,7 @@ infra/main.tf:97 config.tf-open-ingress
 infra/main.tf:107 config.tf-open-ingress
 infra/main.tf:6 config.tf-public-bucket
 infra/main.tf:44 config.tf-public-bucket
+infra/main.tf:115 config.tf-public-bucket
 infra/main.tf:34 config.tf-public-database
 infra/main.tf:35 config.tf-unencrypted-storage
 apache/site.conf:8 config.weak-tls-version
@@ -157,7 +158,15 @@ docker-compose.yml:6 config.docker-socket-mount
 docker-compose.yml:11 config.docker-socket-mount
 docker-compose.yml:13 config.docker-socket-mount
 docker-compose.yml:47 config.docker-socket-mount
+docker-compose.yml:52 config.docker-socket-mount
+docker-compose.yml:53 config.docker-socket-mount
+docker-compose.yml:54 config.docker-socket-mount
+docker-compose.yml:56 config.docker-socket-mount
 k8s/deploy.yaml:10 config.docker-socket-mount
+Dockerfile:17 config.docker-add-url
+Dockerfile:20 config.docker-add-url
+k8s/deploy.yaml:18 config.docker-socket-mount
+k8s/deploy.yaml:22 config.docker-socket-mount
 install.sh:53 config.remote-script
 install.sh:54 config.remote-script
 install.sh:55 config.remote-script
