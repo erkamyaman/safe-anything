@@ -5,6 +5,10 @@
 - Mobile: `mobile.android-cleartext` now also reads Expo's `app.json`, `app.config.js` and
   `app.config.ts`, and reports `usesCleartextTraffic` (quoted key or not) set to `true`, as the
   `expo-build-properties` plugin writes it into the manifest. `false` stays quiet (#600).
+- Config: `config.tf-public-bucket` now also reports a Google Cloud Storage bucket opened to
+  `allUsers` or `allAuthenticatedUsers` through `google_storage_bucket_iam_member` or
+  `google_storage_bucket_iam_binding`. The same member on another resource, such as a public
+  Cloud Run invoker, stays quiet (#595 by @kanalia7355).
 - Config: `config.gha-unpinned-action` now also reports `uses: docker://...` when the image has
   no tag or the tag is `latest`, quoted or not and with a registry host and port in front, so a
   container image pulled at run time is pinned like an action. A tagged image

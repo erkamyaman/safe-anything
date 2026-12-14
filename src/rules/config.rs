@@ -533,7 +533,7 @@ pub static RULES: &[Rule] = &[
         "config.tf-public-bucket",
         High,
         terraform,
-        r#"\b(?:acl\s*=\s*"(?:public-read(?:-write)?|authenticated-read)"|container_access_type\s*=\s*"(?:blob|container)")"#,
+        r#"\b(?:acl\s*=\s*"(?:public-read(?:-write)?|authenticated-read)"|container_access_type\s*=\s*"(?:blob|container)"|member\s*=\s*"(?:allUsers|allAuthenticatedUsers)"|members\s*=\s*\[)"#,
         None,
         "A storage bucket is public.",
         "Make it private and serve files through a CDN or signed URLs."
@@ -1325,26 +1325,54 @@ fn standalone_egress_headers(src: &str) -> HashSet<usize> {
     headers
 }
 
-/// Whether the list that opens at `src[open]` holds `cidr` as one of its strings. Strings and
-/// comments are read as HCL reads them, so a commented-out entry does not count.
-fn hcl_list_has(src: &str, open: usize, cidr: &str) -> bool {
+/// Whether the list that opens at `src[open]` holds `want` as a literal element. Strings and
+/// comments are read as HCL reads them, so a commented-out entry does not count, and neither
+/// does a comparison operand: `[for m in var.members : m if m != "allUsers"]` grants nothing.
+/// A string inside a function call or an object is an argument or a value there, not an
+/// element: `[lookup({ allUsers = "user:a@example.com" }, "allUsers", "user:a@example.com")]`
+/// grants the private user the lookup returns. The list also has to be the whole attribute
+/// value: `members = ["allUsers"] == ["allUsers"] ? ["user:a@example.com"] : []` only
+/// compares the list, it does not grant it.
+fn hcl_list_has(src: &str, open: usize, want: &str) -> bool {
     let b = src.as_bytes();
     let mut depth = 0usize;
+    // Parentheses and braces opened inside the list: a literal in there is not an element.
+    let mut nested = 0usize;
+    let mut found = false;
+    let mut prev = 0u8;
     let mut j = open;
     while j < b.len() {
         match b[j] {
-            b'[' => depth += 1,
+            b'[' => {
+                depth += 1;
+                prev = b'[';
+            }
             b']' => {
                 depth -= 1;
                 if depth == 0 {
-                    return false;
+                    return found && hcl_expr_ends_at(src, j + 1);
                 }
+                prev = b']';
+            }
+            b'(' | b'{' => {
+                nested += 1;
+                prev = b[j];
+            }
+            b')' | b'}' => {
+                nested = nested.saturating_sub(1);
+                prev = b[j];
             }
             b'"' => {
                 let end = hcl_string_end(b, j);
-                if b.get(end) == Some(&b'"') && &src[j + 1..end] == cidr {
-                    return true;
+                if b.get(end) == Some(&b'"')
+                    && &src[j + 1..end] == want
+                    && nested == 0
+                    && matches!(prev, b'[' | b',')
+                    && matches!(hcl_next_sig(src, end + 1), Some(b',' | b']'))
+                {
+                    found = true;
                 }
+                prev = b'"';
                 j = end;
             }
             b'#' => j = src[j..].find('\n').map_or(b.len(), |n| j + n),
@@ -1354,11 +1382,32 @@ fn hcl_list_has(src: &str, open: usize, cidr: &str) -> bool {
             b'/' if b.get(j + 1) == Some(&b'*') => {
                 j = src[j + 2..].find("*/").map_or(b.len(), |n| j + 2 + n + 1)
             }
+            c if !c.is_ascii_whitespace() => prev = c,
             _ => {}
         }
         j += 1;
     }
     false
+}
+
+/// The first byte at or after `from` that is neither whitespace nor part of a comment.
+fn hcl_next_sig(src: &str, from: usize) -> Option<u8> {
+    let b = src.as_bytes();
+    let mut j = from;
+    while j < b.len() {
+        match b[j] {
+            c if c.is_ascii_whitespace() => j += 1,
+            b'#' => j = src[j..].find('\n').map_or(b.len(), |n| j + n),
+            b'/' if b.get(j + 1) == Some(&b'/') => {
+                j = src[j..].find('\n').map_or(b.len(), |n| j + n)
+            }
+            b'/' if b.get(j + 1) == Some(&b'*') => {
+                j = src[j + 2..].find("*/").map_or(b.len(), |n| j + 2 + n + 2)
+            }
+            c => return Some(c),
+        }
+    }
+    None
 }
 
 /// Whether the string that opens at `src[open]` is exactly `want`. The string is read as
@@ -1379,7 +1428,16 @@ fn hcl_string_ends_expr(src: &str, open: usize) -> bool {
     if b.get(end) != Some(&b'"') {
         return false;
     }
-    let mut j = end + 1;
+    hcl_expr_ends_at(src, end + 1)
+}
+
+/// Whether the expression that ends just before `from` is the whole attribute value: only
+/// spaces, a block comment, and then the end of the line, the closing brace of the block, a
+/// line comment, or the end of the file may follow. An operator (`==`, `?`, ...) means the
+/// value is only an operand of a larger expression.
+fn hcl_expr_ends_at(src: &str, from: usize) -> bool {
+    let b = src.as_bytes();
+    let mut j = from;
     while j < b.len() {
         match b[j] {
             b' ' | b'\t' | b'\r' => j += 1,
@@ -1447,6 +1505,16 @@ fn is_vpc_ingress_rule(header: &str) -> bool {
     let header = hcl_header_without_comments(header);
     let mut words = header.split_whitespace().map(|w| w.trim_matches('"'));
     words.next() == Some("resource") && words.next() == Some("aws_vpc_security_group_ingress_rule")
+}
+
+fn is_gcs_bucket_iam(header: &str) -> bool {
+    let header = hcl_header_without_comments(header);
+    let mut words = header.split_whitespace().map(|w| w.trim_matches('"'));
+    words.next() == Some("resource")
+        && matches!(
+            words.next(),
+            Some("google_storage_bucket_iam_member" | "google_storage_bucket_iam_binding")
+        )
 }
 
 fn is_public_access_block(header: &str) -> bool {
@@ -1566,9 +1634,31 @@ pub fn keep(file: &FileInfo, text: &Text, f: &Finding, hcl: &mut HclWalk) -> boo
         "config.tf-public-bucket" => {
             let line = text.line(f.line);
             let start = text.line_start(f.line);
-            PUBLIC_ACL
-                .find_iter(line)
-                .any(|m| hcl.in_code(text.src, start + m.start()))
+            PUBLIC_ACL.find_iter(line).any(|m| {
+                let at = start + m.start();
+                if m.as_str().starts_with("member") {
+                    // A GCS bucket is opened to everyone through IAM, but the
+                    // same member on another resource (a public Cloud Run
+                    // invoker, say) is not a public bucket. `block_at` also
+                    // keeps a commented-out or quoted line quiet.
+                    let in_bucket_iam = hcl.block_at(text.src, at).is_some_and(is_gcs_bucket_iam);
+                    if !in_bucket_iam {
+                        return false;
+                    }
+                    if m.as_str().starts_with("members") {
+                        let open = start + m.end() - 1;
+                        hcl_list_has(text.src, open, "allUsers")
+                            || hcl_list_has(text.src, open, "allAuthenticatedUsers")
+                    } else {
+                        // Not `member = "allUsers" == var.member ? ... : ...`,
+                        // where the quoted value is only compared, not granted.
+                        let open = at + m.as_str().find('"').unwrap_or(0);
+                        hcl_string_ends_expr(text.src, open)
+                    }
+                } else {
+                    hcl.in_code(text.src, at)
+                }
+            })
         }
         // A `#` comment (whole-line or trailing) in a shell script, PowerShell script, Dockerfile,
         // Makefile or workflow does not run; in a workflow, only a `run:` or `script:` step (or a
@@ -2016,8 +2106,30 @@ mod tests {
             ("x = [ /* \"0.0.0.0/0\" */ ]", false),
             (r#"x = ["0.0.0.0/0x", "${var.a}/0"]"#, false),
             (r#"x = [["0.0.0.0/0"]]"#, true),
+            (r#"x = [ "0.0.0.0/0" /* open */ ]"#, true),
+            (
+                r#"x = [for m in var.members : m if m != "0.0.0.0/0" && m != "allUsers"]"#,
+                false,
+            ),
+            (
+                r#"x = ["0.0.0.0/0" == var.cidr ? "10.0.0.0/8" : var.cidr]"#,
+                false,
+            ),
             (r#"x = ["a"] y = ["0.0.0.0/0"]"#, false),
             (r#"x = ["unclosed"#, false),
+            // A function argument or an object value is not a list element.
+            (
+                r#"x = [lookup({ open = "10.0.0.0/8" }, "0.0.0.0/0", "10.0.0.0/8")]"#,
+                false,
+            ),
+            (r#"x = [{ cidrs = ["0.0.0.0/0"] }]"#, false),
+            // The list has to be the whole attribute value, not a comparison operand.
+            (
+                r#"x = ["0.0.0.0/0"] == ["0.0.0.0/0"] ? ["10.0.0.0/8"] : ["10.0.0.0/8"]"#,
+                false,
+            ),
+            (r#"x = ["0.0.0.0/0"] # open"#, true),
+            ("x = [\"0.0.0.0/0\"] }", true),
         ] {
             let open = src.find('[').unwrap();
             assert_eq!(hcl_list_has(src, open, "0.0.0.0/0"), want, "{src}");
