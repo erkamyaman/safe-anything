@@ -477,6 +477,21 @@ fn mobile_gaps_are_detected() {
             "mobile.ios-ats-disabled",
         ),
         (
+            "app.json",
+            "{\"expo\":{\"ios\":{\"infoPlist\":{\"NSAppTransportSecurity\":{\n\"NSAllowsArbitraryLoads\": true}}}}}\n",
+            "mobile.ios-ats-disabled",
+        ),
+        (
+            "app.config.js",
+            "export default { ios: { infoPlist: { NSAppTransportSecurity: { NSAllowsArbitraryLoadsInWebContent: true } } } };\n",
+            "mobile.ios-ats-disabled",
+        ),
+        (
+            "app.config.ts",
+            "const c = { ios: { infoPlist: { NSAppTransportSecurity: { 'NSAllowsArbitraryLoadsForMedia': true } } } };\n",
+            "mobile.ios-ats-disabled",
+        ),
+        (
             "res/xml/config.xml",
             "<base-config cleartextTrafficPermitted=\"true\"/>\n",
             "mobile.android-cleartext",
@@ -485,6 +500,16 @@ fn mobile_gaps_are_detected() {
             "res/xml/netsec.xml",
             "<base-config cleartextTrafficPermitted='true'/>\n",
             "mobile.android-cleartext",
+        ),
+        (
+            "build.gradle",
+            "android {\n    buildTypes {\n        release {\n            debuggable true\n        }\n    }\n}\n",
+            "mobile.android-debuggable",
+        ),
+        (
+            "build.gradle.kts",
+            "android {\n    buildTypes {\n        getByName(\"release\") {\n            isDebuggable = true\n        }\n    }\n}\n",
+            "mobile.android-debuggable",
         ),
     ];
     for (name, src, rule) in cases {
@@ -520,6 +545,31 @@ fn mobile_false_positive_guards() {
             "Info.plist",
             "<key>NSAllowsArbitraryLoads</key>\n<false/>\n",
             "mobile.ios-ats-disabled",
+        ),
+        (
+            "app.json",
+            "{\"expo\":{\"ios\":{\"infoPlist\":{\"NSAppTransportSecurity\":{\n\"NSAllowsArbitraryLoads\": false}}}}}\n",
+            "mobile.ios-ats-disabled",
+        ),
+        (
+            "app.config.js",
+            "export default { ios: { infoPlist: { NSAppTransportSecurity: { NSAllowsArbitraryLoads: false } } } };\n",
+            "mobile.ios-ats-disabled",
+        ),
+        (
+            "app.config.js",
+            "// NSAllowsArbitraryLoads: true\nexport default {};\n",
+            "mobile.ios-ats-disabled",
+        ),
+        (
+            "build.gradle",
+            "android {\n    buildTypes {\n        debug {\n            debuggable true\n        }\n    }\n}\n",
+            "mobile.android-debuggable",
+        ),
+        (
+            "build.gradle.kts",
+            "android {\n    buildTypes {\n        getByName(\"debug\") {\n            isDebuggable = true\n        }\n    }\n}\n",
+            "mobile.android-debuggable",
         ),
     ] {
         let s = scan(&[(name, src)]);
