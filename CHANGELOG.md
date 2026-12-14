@@ -5,6 +5,9 @@
 - Mobile: `mobile.android-cleartext` now also reads Expo's `app.json`, `app.config.js` and
   `app.config.ts`, and reports `usesCleartextTraffic` (quoted key or not) set to `true`, as the
   `expo-build-properties` plugin writes it into the manifest. `false` stays quiet (#600).
+- Code: `code.insecure-random` now also reports Go's `math/rand` helpers (`rand.Intn`,
+  `rand.Int63`, `rand.Uint64`, v2's `rand.IntN`...) when the value gets a secret-like name
+  (`resetToken := rand.Intn(1000000)`). `crypto/rand` stays quiet (#611 by @cykaan).
 - Code: `code.insecure-random` now also reports C#'s `new Random()` and `Random.Shared` when a
   secret-like name (token, session, key, otp...) follows within 200 characters, as for Java.
   `RandomNumberGenerator` stays quiet (#610 by @cykaan).
