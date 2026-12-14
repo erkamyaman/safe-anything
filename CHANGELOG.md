@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Config: `config.docker-socket-mount` now also reports the k3s containerd socket
+  (`/run/k3s/containerd/containerd.sock`) and the CRI-O socket (`/run/crio/crio.sock`), with or
+  without `/var`, in Compose volumes and Kubernetes `hostPath` (#507).
 - MCP: `scan` refuses an explicit `null` for `offline` or `include_tests` instead of reading it as
   `false`, so `offline: null` no longer turns the dependency lookup on. A server started with
   `mcp --offline` still scans offline whatever the flag says (#392 by @Manoj7ar).
