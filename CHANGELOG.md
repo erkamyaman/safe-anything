@@ -4,7 +4,7 @@
 
 - Code: `code.xss-reflected` now also reports Python request input put into HTML with `%` or
   `.format(` in a Flask `return` or in `HttpResponse(` / `make_response(` / `Response(`, like the
-  f-string and `+` forms; a value passed through `escape(...)` first stays quiet (#585).
+  f-string and `+` forms; a value passed through `escape(...)` first stays quiet (#585 by @jay23606).
 - CLI: `--list-rules` now refuses an unknown `--fail-on` value with the same
   `unknown --fail-on` error and exit 2 a scan gets, instead of listing the rules;
   a valid value still lists them (#592 by @Jackzigen).
