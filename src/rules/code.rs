@@ -1097,6 +1097,19 @@ pub static RULES: &[Rule] = &[
         "A cookie is set without HttpOnly or Secure, so scripts or plain HTTP can read it.",
         "Call setSecure(true), setHttpOnly(true) and setSameSite before adding the cookie to the response."
     ),
+    // Go: `Secure: false` / `HttpOnly: false` inside an `http.Cookie{...}` literal (`[^}]*?`
+    // stays inside the literal, across lines), and `.Secure = false` / `.HttpOnly = false`
+    // assignments on a cookie (or cookie options) built earlier. `== false` comparisons and
+    // `true` values stay quiet.
+    rule!(
+        "code.insecure-cookie",
+        Low,
+        go,
+        r"\bhttp\s*\.\s*Cookie\s*\{[^}]*?\b(?:Secure|HttpOnly)\s*:\s*false\b|\.\s*(?:Secure|HttpOnly)\s*=\s*false\b",
+        None,
+        "A cookie is set without HttpOnly or Secure, so scripts or plain HTTP can read it.",
+        "Set Secure: true and HttpOnly: true (and SameSite) on the http.Cookie."
+    ),
     rule!(
         "code.jwt-none",
         High,
