@@ -62,6 +62,8 @@ pub fn is_agent_file(f: &FileInfo) -> bool {
         || f.under(".windsurf/rules/")
         || (f.under(".github/instructions/") && f.name.ends_with(".instructions.md"))
         || (f.under(".github/prompts/") && f.name.ends_with(".prompt.md"))
+        || (f.under(".github/agents/") && f.name.ends_with(".agent.md"))
+        || (f.under(".github/chatmodes/") && f.name.ends_with(".chatmode.md"))
         || f.under(".roo/rules/")
         || f.under(".kiro/steering/")
         || f.under(".agents/skills/")

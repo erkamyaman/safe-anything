@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Agent: VS Code and Copilot custom agents (`.github/agents/*.agent.md`) and chat modes
+  (`.github/chatmodes/*.chatmode.md`) are now read as agent files, so prompt injection in them is
+  reported like it already was for `.github/prompts/`.
 - Code: `code.open-redirect` now also reports Fastify's `reply.redirect(request.query...)` and Koa's
   `ctx.redirect(ctx.query...)` / `ctx.request.query` / `ctx.request.body` (#581 by @Moaz-Khur).
 - Code: `code.unsafe-deserialization` now also reports Jackson's `enableDefaultTyping()` and
