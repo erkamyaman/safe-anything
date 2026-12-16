@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Code: `code.command-injection` now reports a PHP backtick command that starts its own line on that
-  line, not on the line above (#661).
+  line, not on the line above (#661 by @tannn86).
 - Code: `code.weak-hash` now also reports Node's one-shot `crypto.hash("md5", ...)` /
   `crypto.hash("sha1", ...)` and Web Crypto's `crypto.subtle.digest("SHA-1", ...)` (#662 by @JuanMCanchala).
 - Agent: VS Code and Copilot custom agents (`.github/agents/*.agent.md`) and chat modes
