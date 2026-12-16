@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Agent: `agent.sensitive-file-access` now also reports a home folder written out in full
+  (`/root/`, `/home/<name>/`, `/Users/<name>/`, `C:\Users\<name>\`) before every known credential
+  file, not just `.ssh` (`/root/.kube/config`, `/Users/user/.npmrc`) (#663 by @tannn86).
 - Code: `code.weak-hash` now also reports Node's one-shot `crypto.hash("md5", ...)` /
   `crypto.hash("sha1", ...)` and Web Crypto's `crypto.subtle.digest("SHA-1", ...)` (#662 by @JuanMCanchala).
 - Agent: VS Code and Copilot custom agents (`.github/agents/*.agent.md`) and chat modes
