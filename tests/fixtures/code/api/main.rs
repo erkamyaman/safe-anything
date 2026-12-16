@@ -27,3 +27,10 @@ let out = Command::new("sh")
 let deploy = Command::new("sh")
     .arg("deploy.sh")
     .output();
+let one = client.query_one(&format!("SELECT * FROM users WHERE id = '{}'", id), &[]).await;
+let opt = client.query_opt(&format!("SELECT * FROM users WHERE id = '{id}'"), &[]).await;
+let stmt = conn.prepare_cached(&format!("SELECT * FROM users WHERE id = '{}'", id));
+let safe_one = client.query_one("SELECT * FROM users WHERE id = $1", &[&id]).await;
+let z = Command::new("zsh").arg("-c").arg(&user_cmd).output();
+let p = Command::new("powershell").args(["-Command", &user_cmd]).output();
+let build = Command::new("zsh").arg("build.zsh").output();
