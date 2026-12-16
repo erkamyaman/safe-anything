@@ -509,3 +509,9 @@ api/views.py:120 code.debug-enabled
 api/views.py:121 code.debug-enabled
 api/views.py:124 code.path-traversal
 api/views.py:125 code.path-traversal
+api/views.py:128 code.path-traversal
+api/views.py:129 code.path-traversal
+api/views.py:132 code.path-traversal
+api/views.py:133 code.path-traversal
+api/views.py:134 code.path-traversal
+api/views.py:135 code.path-traversal
