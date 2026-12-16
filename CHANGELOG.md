@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Agent: OpenCode custom commands and agents (`.opencode/commands/*.md`, `.opencode/agents/*.md`, and the
+  older singular `.opencode/command/` and `.opencode/agent/`) are now read as agent files, so prompt
+  injection, remote scripts and sensitive file reads in them are reported.
 - Code: `code.weak-hash` now also reports Node's one-shot `crypto.hash("md5", ...)` /
   `crypto.hash("sha1", ...)` and Web Crypto's `crypto.subtle.digest("SHA-1", ...)` (#662 by @JuanMCanchala).
 - Agent: VS Code and Copilot custom agents (`.github/agents/*.agent.md`) and chat modes
