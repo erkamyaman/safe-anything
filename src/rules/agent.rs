@@ -57,6 +57,11 @@ pub fn is_agent_file(f: &FileInfo) -> bool {
         || f.under(".cursor/rules/")
         || f.under(".cursor/commands/")
         || f.under(".gemini/commands/")
+        // OpenCode reads both the plural and the older singular folder names.
+        || f.under(".opencode/commands/")
+        || f.under(".opencode/command/")
+        || f.under(".opencode/agents/")
+        || f.under(".opencode/agent/")
         // Cline reads `.clinerules` as one file or as a folder of rule files.
         || f.name == ".clinerules"
         || f.under(".clinerules/")
