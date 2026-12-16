@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Code: `code.weak-cipher` now also reports Ruby's per-cipher classes: `OpenSSL::Cipher::AES.new(128, :ECB)`,
-  `AES128/192/256.new(:ECB)`, and `OpenSSL::Cipher::RC4.new`, `RC2.new` and `BF.new` (#654).
+  `AES128/192/256.new(:ECB)`, and `OpenSSL::Cipher::RC4.new`, `RC2.new` and `BF.new` (#654 by @tannn86).
 - Code: `code.weak-hash` now also reports Node's one-shot `crypto.hash("md5", ...)` /
   `crypto.hash("sha1", ...)` and Web Crypto's `crypto.subtle.digest("SHA-1", ...)` (#662 by @JuanMCanchala).
 - Agent: VS Code and Copilot custom agents (`.github/agents/*.agent.md`) and chat modes
