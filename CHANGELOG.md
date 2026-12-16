@@ -4,6 +4,11 @@
 
 - Code: `code.sql-injection` now also reports a `format!` query passed to Rust's `query_one`,
   `query_opt` and `prepare_cached` (#653 by @tannn86).
+- Code: `code.weak-hash` now also reports .NET's `IncrementalHash.CreateHash(HashAlgorithmName.MD5)` /
+  `...SHA1)` and `HashAlgorithm.Create("MD5")` / `HashAlgorithm.Create("SHA1")` (#658 by @tannn86).
+- Agent: OpenCode custom commands and agents (`.opencode/commands/*.md`, `.opencode/agents/*.md`, and the
+  older singular `.opencode/command/` and `.opencode/agent/`) are now read as agent files, so prompt
+  injection, remote scripts and sensitive file reads in them are reported (#664 by @jay23606).
 - Code: `code.weak-hash` now also reports Node's one-shot `crypto.hash("md5", ...)` /
   `crypto.hash("sha1", ...)` and Web Crypto's `crypto.subtle.digest("SHA-1", ...)` (#662 by @JuanMCanchala).
 - Agent: VS Code and Copilot custom agents (`.github/agents/*.agent.md`) and chat modes

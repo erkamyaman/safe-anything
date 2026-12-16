@@ -1097,7 +1097,7 @@ pub static RULES: &[Rule] = &[
         "code.weak-hash",
         Low,
         code,
-        r#"createHash\(\s*['"](?i:md5|sha-?1)['"]|\bcrypto\.hash\(\s*['"](?i:md5|sha-?1)['"]|\bsubtle\.digest\(\s*['"](?i:sha-?1)['"]|hashlib\.(?:md5|sha1)\(|hashlib\.new\s*\(\s*['"](?i:md5|sha1)['"]|\b(?:md5|sha1)\.New\(\)|MessageDigest\.getInstance\(\s*"(?i:md5|sha-?1)"|\bDigestUtils\.(?:md5|sha1)(?:Hex)?\s*\(|\bHashing\.(?:md5|sha1)\s*\(\s*\)|\b(?:md5|sha1)\s*\(\s*\$\w*(?:pass|pwd)|\b(?:md5|sha1)\.Sum\s*\(|\b(?:MD5|SHA1)(?:CryptoServiceProvider|Managed)?\.Create\s*\(|new\s+(?:[\w.]+\.)?(?:MD5|SHA1)(?:CryptoServiceProvider|Managed)\s*\(|\b(?:MD5|SHA1)\.HashData(?:Async)?\s*\(|\bDigest::(?:MD5|SHA1)\b"#,
+        r#"createHash\(\s*['"](?i:md5|sha-?1)['"]|\bcrypto\.hash\(\s*['"](?i:md5|sha-?1)['"]|\bsubtle\.digest\(\s*['"](?i:sha-?1)['"]|hashlib\.(?:md5|sha1)\(|hashlib\.new\s*\(\s*['"](?i:md5|sha1)['"]|\b(?:md5|sha1)\.New\(\)|MessageDigest\.getInstance\(\s*"(?i:md5|sha-?1)"|\bDigestUtils\.(?:md5|sha1)(?:Hex)?\s*\(|\bHashing\.(?:md5|sha1)\s*\(\s*\)|\b(?:md5|sha1)\s*\(\s*\$\w*(?:pass|pwd)|\b(?:md5|sha1)\.Sum\s*\(|\b(?:MD5|SHA1)(?:CryptoServiceProvider|Managed)?\.Create\s*\(|new\s+(?:[\w.]+\.)?(?:MD5|SHA1)(?:CryptoServiceProvider|Managed)\s*\(|\b(?:MD5|SHA1)\.HashData(?:Async)?\s*\(|\bIncrementalHash\.CreateHash\s*\(\s*HashAlgorithmName\.(?:MD5|SHA1)\b|\bHashAlgorithm\.Create\s*\(\s*"(?i:md5|sha-?1)"|\bDigest::(?:MD5|SHA1)\b"#,
         Some(r"usedforsecurity\s*=\s*False\b"),
         "MD5 and SHA-1 are broken for security use (collisions; too fast for passwords).",
         "Use SHA-256 or better for integrity, and bcrypt, scrypt or Argon2 for passwords. Ignore if this is a non-security checksum."
