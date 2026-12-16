@@ -562,7 +562,7 @@ pub static RULES: &[Rule] = &[
         "code.command-injection",
         High,
         rust,
-        r#"\bCommand::new\(\s*"(?:sh|bash|/bin/sh|/bin/bash|cmd|cmd\.exe)"\s*\)[^;]*?\.args?\(\s*(?:&?\[\s*|vec!\[\s*)?"(?:-c|/c|/C)""#,
+        r#"\bCommand::new\(\s*"(?:sh|bash|zsh|dash|/bin/sh|/bin/bash|/bin/zsh|/bin/dash|cmd|cmd\.exe|powershell(?:\.exe)?|pwsh(?:\.exe)?)"\s*\)[^;]*?\.args?\(\s*(?:&?\[\s*|vec!\[\s*)?"(?:-c|/c|/C|-Command|-command)""#,
         None,
         CMD_MSG,
         CMD_FIX

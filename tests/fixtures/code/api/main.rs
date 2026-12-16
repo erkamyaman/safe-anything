@@ -27,3 +27,6 @@ let out = Command::new("sh")
 let deploy = Command::new("sh")
     .arg("deploy.sh")
     .output();
+let z = Command::new("zsh").arg("-c").arg(&user_cmd).output();
+let p = Command::new("powershell").args(["-Command", &user_cmd]).output();
+let build = Command::new("zsh").arg("build.zsh").output();

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Code: `code.command-injection` in Rust now also reports `Command::new` with `zsh`, `dash`, `powershell`
+  or `pwsh` followed by `-c` or `-Command`, not only `sh`, `bash` and `cmd` (#657).
 - Code: `code.weak-hash` now also reports Node's one-shot `crypto.hash("md5", ...)` /
   `crypto.hash("sha1", ...)` and Web Crypto's `crypto.subtle.digest("SHA-1", ...)` (#662 by @JuanMCanchala).
 - Agent: VS Code and Copilot custom agents (`.github/agents/*.agent.md`) and chat modes
