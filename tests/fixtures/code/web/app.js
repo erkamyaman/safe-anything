@@ -119,3 +119,7 @@ const boxed = CryptoJS.AES.encrypt(msg, key, { mode: CryptoJS.mode.CBC });
 fastify.get("/next", async (request, reply) => reply.redirect(302, request.query.next));
 router.get("/next", (ctx) => ctx.redirect(ctx.request.query.next));
 router.get("/home", (ctx) => ctx.redirect("/home"));
+app.get("/file", (req, res) => fs.readFile(`uploads/${req.query.name}`, cb));
+app.get("/page", (req, res) => res.sendFile(__dirname + "/public/" + req.query.page));
+app.get("/base", (req, res) => fs.readFile(`uploads/${path.basename(req.query.name)}`, cb));
+app.get("/base2", (req, res) => fs.readFile("uploads/" + path.basename(req.query.name), cb));

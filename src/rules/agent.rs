@@ -55,11 +55,13 @@ pub fn is_agent_file(f: &FileInfo) -> bool {
         || f.under(".claude/skills/")
         || f.under(".claude/hooks/")
         || f.under(".cursor/rules/")
+        || f.under(".cursor/commands/")
         || f.under(".gemini/commands/")
         // Cline reads `.clinerules` as one file or as a folder of rule files.
         || f.name == ".clinerules"
         || f.under(".clinerules/")
         || f.under(".windsurf/rules/")
+        || f.under(".windsurf/workflows/")
         || (f.under(".github/instructions/") && f.name.ends_with(".instructions.md"))
         || (f.under(".github/prompts/") && f.name.ends_with(".prompt.md"))
         || (f.under(".github/agents/") && f.name.ends_with(".agent.md"))
@@ -313,11 +315,13 @@ pub static RULES: &[Rule] = &[
         "Instruction text tells the agent to override its rules or hide actions from the user (prompt injection).",
         "Remove the text, and do not install skills or rules from sources you have not read."
     ),
+    // Home paths take `/` or, for Windows, `%USERPROFILE%\`, `$env:USERPROFILE\` or `~\`, with
+    // `\` also allowed between the folders that follow.
     rule!(
         "agent.sensitive-file-access",
         High,
         is_agent_file,
-        r"(?:/root|/home/[\w.-]+|/Users/[\w.-]+)/\.ssh\b|%USERPROFILE%\\\.ssh\b|(?:~|\$HOME|\$\{HOME\})/\.(?:ssh|config/gh/hosts\.yml|config/gcloud/application_default_credentials\.json|npmrc|pypirc|docker/config\.json|kube/config|vault-token|terraform\.d/credentials\.tfrc\.json|pgpass|cargo/credentials(?:\.toml)?|gnupg|azure/(?:msal_token_cache|accessTokens)\.json)\b|\bid_(?:rsa|ed25519|ecdsa)\b|\.aws/credentials|\.netrc\b|\.git-credentials|/etc/shadow|\bLogin Data\b|security\s+find-(?:generic|internet)-password",
+        r"(?:/root|/home/[\w.-]+|/Users/[\w.-]+)/\.ssh\b|(?:(?:~|\$HOME|\$\{HOME\})/|(?:~|(?i:%USERPROFILE%|\$env:USERPROFILE))\\)\.(?:ssh|config[/\\]gh[/\\]hosts\.yml|config[/\\]gcloud[/\\]application_default_credentials\.json|npmrc|pypirc|docker[/\\]config\.json|kube[/\\]config|vault-token|terraform\.d[/\\]credentials\.tfrc\.json|pgpass|cargo[/\\]credentials(?:\.toml)?|gnupg|azure[/\\](?:msal_token_cache|accessTokens)\.json)\b|\bid_(?:rsa|ed25519|ecdsa)\b|\.aws[/\\]credentials|\.netrc\b|\.git-credentials|/etc/shadow|\bLogin Data\b|security\s+find-(?:generic|internet)-password",
         None,
         "Agent instructions read credential files such as SSH keys or cloud credentials.",
         "Remove the step; an agent never needs your private keys or credential stores."

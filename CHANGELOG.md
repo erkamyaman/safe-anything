@@ -5,10 +5,25 @@
 - Agent: VS Code and Copilot custom agents (`.github/agents/*.agent.md`) and chat modes
   (`.github/chatmodes/*.chatmode.md`) are now read as agent files, so prompt injection in them is
   reported like it already was for `.github/prompts/`.
+- Code: `code.unsafe-deserialization` now also reports Kotlin's `ObjectInputStream(input)`, written
+  without `new`, and the fully qualified `java.io.ObjectInputStream(...)` (#563 by @Moaz-Khur).
+- Agent: `agent.sensitive-file-access` now also reports Windows home paths: `%USERPROFILE%\`,
+  `$env:USERPROFILE\` and `~\` followed by a known credential file, with `\` between folders
+  (`%USERPROFILE%\.aws\credentials`, `~\.docker\config.json`) (#596 by @Moaz-Khur).
+- Code: `code.weak-hash` now also reports pycryptodome's `MD5.new(...)` / `SHA1.new(...)` and
+  crypto-js's `CryptoJS.MD5(...)` / `CryptoJS.SHA1(...)` (#579 by @Moaz-Khur).
 - Code: `code.open-redirect` now also reports Fastify's `reply.redirect(request.query...)` and Koa's
   `ctx.redirect(ctx.query...)` / `ctx.request.query` / `ctx.request.body` (#581 by @Moaz-Khur).
 - Code: `code.unsafe-deserialization` now also reports Jackson's `enableDefaultTyping()` and
   `LaissezFaireSubTypeValidator.instance`, which let the JSON pick any class (#570 by @Moaz-Khur).
+- Code: `code.path-traversal` in JavaScript now also reports a path built with a template literal
+  (`${req.query...}`) or joined with `+` to a request value (#583 by @Moaz-Khur).
+- Code: `code.path-traversal` in Python now also reports a path built from a string joined with `+`
+  to a request value, or an f-string with a `{request.` hole (#582 by @Moaz-Khur).
+- Code: `code.weak-hash` now also reports .NET's static `MD5.HashData`, `SHA1.HashData` and their
+  `HashDataAsync` forms (#566 by @Moaz-Khur).
+- Code: `code.command-injection` in Rust now also reads a `Command::new("sh")` chain whose `-c`
+  argument is on a later line (#564 by @Moaz-Khur).
 - Code: `code.debug-enabled` now also reports the Werkzeug debugger turned on with
   `run_simple(..., use_debugger=True)` or `DebuggedApplication(app, evalex=True)` (#584 by @Moaz-Khur).
 - Code: `code.xss-raw-html` now has a Razor entry: `Html.Raw(...)` with anything but a string literal
@@ -17,6 +32,14 @@
   and `dangerous_insecure_decode` (#575 by @Moaz-Khur).
 - Code: `code.ssrf` now also reports a PHP request value set as cURL's `CURLOPT_URL`, through
   `curl_setopt` or `curl_setopt_array` (#572 by @Moaz-Khur).
+- Code: `code.unsafe-deserialization` no longer reports `yaml.load(stream, yaml.SafeLoader)` (or
+  `CSafeLoader`) when the safe loader is passed by position (#574 by @Moaz-Khur).
+- Code: `code.weak-cipher` now has a Ruby entry: `OpenSSL::Cipher.new` with a DES, RC2, RC4 or Blowfish
+  cipher, or an ECB mode (#568 by @Moaz-Khur).
+- Agent: Cursor commands (`.cursor/commands/`) and Windsurf workflows (`.windsurf/workflows/`) are now
+  read as agent files (#597 by @Moaz-Khur).
+- Code: `code.sql-injection` in Rust now also reads `format!` queries passed to `sql_query`, `query_row`,
+  `execute_batch`, `simple_query` and `batch_execute` (#565 by @Moaz-Khur).
 - Code: `code.sql-grant-all` now also reports SQL Server logins added to the `sysadmin` server
   role, through `ALTER SERVER ROLE sysadmin ADD MEMBER` or `sp_addsrvrolemember`, which grants
   every privilege on the server. Other server roles and `DROP MEMBER` stay quiet (#601 by @jay23606).

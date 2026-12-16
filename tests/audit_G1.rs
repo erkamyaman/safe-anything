@@ -259,6 +259,10 @@ fn the_safe_forms_stay_quiet() {
             "f.py",
             "import yaml\nyaml.load(b, Loader=yaml.SafeLoader)\n",
         ),
+        (
+            "f2.py",
+            "import yaml\nyaml.load(b, yaml.SafeLoader)\nyaml.load_all(b, CSafeLoader)\n",
+        ),
         ("g.js", "const f = new Function(\"a\", \"return a\");\n"),
     ];
     for (name, src) in cases {

@@ -562,7 +562,7 @@ pub static RULES: &[Rule] = &[
         "code.command-injection",
         High,
         rust,
-        r#"\bCommand::new\(\s*"(?:sh|bash|/bin/sh|/bin/bash|cmd|cmd\.exe)"\s*\)[^\n;]*?\.args?\(\s*(?:&?\[\s*|vec!\[\s*)?"(?:-c|/c|/C)""#,
+        r#"\bCommand::new\(\s*"(?:sh|bash|/bin/sh|/bin/bash|cmd|cmd\.exe)"\s*\)[^;]*?\.args?\(\s*(?:&?\[\s*|vec!\[\s*)?"(?:-c|/c|/C)""#,
         None,
         CMD_MSG,
         CMD_FIX
@@ -741,7 +741,7 @@ pub static RULES: &[Rule] = &[
         High,
         rust,
         concat!(
-            r#"\b(?:query|query_as|query_scalar|execute|prepare)\s*(?:::<[^>]*>\s*)?\(\s*&?\s*format!\(\s*r?#*"\s*"#,
+            r#"\b(?:query|query_as|query_scalar|execute|prepare|sql_query|query_row|execute_batch|simple_query|batch_execute)\s*(?:::<[^>]*>\s*)?\(\s*&?\s*format!\(\s*r?#*"\s*"#,
             kw!(dq!(multiline), esc_ws!())
         ),
         None,
@@ -903,7 +903,7 @@ pub static RULES: &[Rule] = &[
         "code.path-traversal",
         High,
         js,
-        r"\b(?:sendFile|readFile|readFileSync|createReadStream|download|unlink|unlinkSync)\s*\(\s*(?:path\.(?:join|resolve)\s*\([^()]*?)?req\.(?:query|params|body)",
+        r#"\b(?:sendFile|readFile|readFileSync|createReadStream|download|unlink|unlinkSync)\s*\(\s*(?:path\.(?:join|resolve)\s*\([^()]*?|`[^`]*\$\{\s*|(?:["'][^"'\n]*["']|__dirname)(?:\s*\+\s*["'][^"'\n]*["'])*\s*\+\s*)?req\.(?:query|params|body)"#,
         Some(r"\broot\s*:"),
         "A file path comes straight from the request, so ../ can reach any file on the server (path traversal).",
         "Resolve the path against a fixed base directory and reject results outside it, or map ids to known files."
@@ -912,7 +912,7 @@ pub static RULES: &[Rule] = &[
         "code.path-traversal",
         High,
         py,
-        r"\b(?:open|send_file|send_from_directory)\s*\(\s*(?:os\.path\.join\s*\([^()]*?)?request\.(?:args|form|values|GET|POST|files|json)",
+        r#"\b(?:open|send_file|send_from_directory)\s*\(\s*(?:os\.path\.join\s*\([^()]*?|[rRbBuU]?["'][^"'\n]*["']\s*\+\s*|[rR]?[fF][rR]?["'][^"'\n]*\{)?request\.(?:args|form|values|GET|POST|files|json)"#,
         None,
         "A file path comes straight from the request, so ../ can reach any file on the server (path traversal).",
         "Resolve the path against a fixed base directory and reject results outside it, or map ids to known files."
@@ -1097,7 +1097,7 @@ pub static RULES: &[Rule] = &[
         "code.weak-hash",
         Low,
         code,
-        r#"createHash\(\s*['"](?i:md5|sha-?1)['"]|hashlib\.(?:md5|sha1)\(|hashlib\.new\s*\(\s*['"](?i:md5|sha1)['"]|\b(?:md5|sha1)\.New\(\)|MessageDigest\.getInstance\(\s*"(?i:md5|sha-?1)"|\bDigestUtils\.(?:md5|sha1)(?:Hex)?\s*\(|\bHashing\.(?:md5|sha1)\s*\(\s*\)|\b(?:md5|sha1)\s*\(\s*\$\w*(?:pass|pwd)|\b(?:md5|sha1)\.Sum\s*\(|\b(?:MD5|SHA1)(?:CryptoServiceProvider|Managed)?\.Create\s*\(|new\s+(?:[\w.]+\.)?(?:MD5|SHA1)(?:CryptoServiceProvider|Managed)\s*\(|\bDigest::(?:MD5|SHA1)\b"#,
+        r#"createHash\(\s*['"](?i:md5|sha-?1)['"]|hashlib\.(?:md5|sha1)\(|hashlib\.new\s*\(\s*['"](?i:md5|sha1)['"]|\b(?:md5|sha1)\.New\(\)|MessageDigest\.getInstance\(\s*"(?i:md5|sha-?1)"|\bDigestUtils\.(?:md5|sha1)(?:Hex)?\s*\(|\bHashing\.(?:md5|sha1)\s*\(\s*\)|\b(?:md5|sha1)\s*\(\s*\$\w*(?:pass|pwd)|\b(?:md5|sha1)\.Sum\s*\(|\b(?:MD5|SHA1)(?:CryptoServiceProvider|Managed)?\.Create\s*\(|new\s+(?:[\w.]+\.)?(?:MD5|SHA1)(?:CryptoServiceProvider|Managed)\s*\(|\b(?:MD5|SHA1)\.HashData(?:Async)?\s*\(|\bDigest::(?:MD5|SHA1)\b"#,
         Some(r"usedforsecurity\s*=\s*False\b"),
         "MD5 and SHA-1 are broken for security use (collisions; too fast for passwords).",
         "Use SHA-256 or better for integrity, and bcrypt, scrypt or Argon2 for passwords. Ignore if this is a non-security checksum."
@@ -1109,6 +1109,17 @@ pub static RULES: &[Rule] = &[
         Low,
         rust,
         r"\bmd5\s*::\s*compute\s*\(|\b(?:Md5|Sha1)\s*::\s*(?:new|digest)\s*\(",
+        None,
+        "MD5 and SHA-1 are broken for security use (collisions; too fast for passwords).",
+        "Use SHA-256 or better for integrity, and bcrypt, scrypt or Argon2 for passwords. Ignore if this is a non-security checksum."
+    ),
+    // pycryptodome (`from Crypto.Hash import MD5, SHA1`) and crypto-js (`CryptoJS.MD5(...)`).
+    // `SHA256.new` and `CryptoJS.SHA256` stay quiet.
+    rule!(
+        "code.weak-hash",
+        Low,
+        js_py,
+        r"\b(?:MD5|SHA1)\s*\.\s*new\s*\(|\bCryptoJS\s*\.\s*(?:MD5|SHA1)\s*\(",
         None,
         "MD5 and SHA-1 are broken for security use (collisions; too fast for passwords).",
         "Use SHA-256 or better for integrity, and bcrypt, scrypt or Argon2 for passwords. Ignore if this is a non-security checksum."
@@ -1142,6 +1153,16 @@ pub static RULES: &[Rule] = &[
         None,
         "A weak cipher or ECB mode is used; ECB leaks patterns and DES/RC4 are broken.",
         "Use AesGcm (or Aes with CBC and an HMAC) with a random nonce or IV."
+    ),
+    // Ruby: `OpenSSL::Cipher.new("des-ede3-cbc")` or an ECB mode, like the PHP entry below.
+    rule!(
+        "code.weak-cipher",
+        Medium,
+        rb,
+        r#"\bOpenSSL::Cipher(?:::Cipher)?\.new\s*\(\s*['"](?i:(?:des|rc2|rc4|bf)[^'"]*|[^'"]*-ecb)['"]"#,
+        None,
+        "A weak cipher or ECB mode is used; ECB leaks patterns and DES/RC4 are broken.",
+        "Use AES-GCM or ChaCha20-Poly1305 with a random nonce."
     ),
     // PHP: `openssl_encrypt` / `openssl_decrypt` (any case) with a DES, RC2 or RC4 method or any ECB
     // method, when the method is a literal: the second argument (the first one read as a unit, through
@@ -1515,7 +1536,9 @@ pub static RULES: &[Rule] = &[
         High,
         py,
         r"\byaml\.load\s*\(|\byaml\.load_all\s*\(",
-        Some(r"Loader\s*=\s*(?:yaml\.)?C?SafeLoader"),
+        Some(
+            r"Loader\s*=\s*(?:yaml\.)?C?SafeLoader|^[\w.]+\s*\(\s*(?:[^,()]|\([^()]*\))*,\s*(?:yaml\.)?C?SafeLoader\b"
+        ),
         DESER_MSG,
         DESER_FIX
     ),
@@ -1523,7 +1546,7 @@ pub static RULES: &[Rule] = &[
         "code.unsafe-deserialization",
         High,
         jvm,
-        r"\bnew\s+ObjectInputStream\s*\(|\bXMLDecoder\s*\(|\.\s*enableDefaultTyping\s*\(|\bLaissezFaireSubTypeValidator\s*\.\s*instance\b",
+        r"(?:\bnew\s+|\breturn\s+|[=(,{][ \t]*|(?m:^)[ \t]*)(?:java\.io\.)?ObjectInputStream\s*\(|\bXMLDecoder\s*\(|\.\s*enableDefaultTyping\s*\(|\bLaissezFaireSubTypeValidator\s*\.\s*instance\b",
         None,
         DESER_MSG,
         DESER_FIX

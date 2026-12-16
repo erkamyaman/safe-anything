@@ -17,3 +17,6 @@ handler.ServerCertificateCustomValidationCallback = (msg, cert, chain, errors) =
 handler.ServerCertificateCustomValidationCallback = (msg, cert, chain, errors) => errors == SslPolicyErrors.None;
 var los = new LosFormatter();
 var order = JsonSerializer.Deserialize<Order>(s);
+var h = MD5.HashData(data);
+var g = await SHA1.HashDataAsync(stream);
+var s = SHA256.HashData(data);
