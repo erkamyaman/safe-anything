@@ -1154,6 +1154,17 @@ pub static RULES: &[Rule] = &[
         "A weak cipher or ECB mode is used; ECB leaks patterns and DES/RC4 are broken.",
         "Use AesGcm (or Aes with CBC and an HMAC) with a random nonce or IV."
     ),
+    // Ruby: `OpenSSL::Cipher::AES.new(128, :ECB)` / `AES128.new(:ECB)` (ECB mode) and the RC2, RC4 and
+    // Blowfish per-cipher classes, which build the same names as `OpenSSL::Cipher.new` below.
+    rule!(
+        "code.weak-cipher",
+        Medium,
+        rb,
+        r#"\bOpenSSL::Cipher::(?:AES(?:128|192|256)?\.new\s*\([^)\n]*[:'"](?i:ecb)\b|(?:RC[24]|BF)\w*\.new\b)"#,
+        None,
+        "A weak cipher or ECB mode is used; ECB leaks patterns and DES/RC4 are broken.",
+        "Use AES-GCM or ChaCha20-Poly1305 with a random nonce."
+    ),
     // Ruby: `OpenSSL::Cipher.new("des-ede3-cbc")` or an ECB mode, like the PHP entry below.
     rule!(
         "code.weak-cipher",

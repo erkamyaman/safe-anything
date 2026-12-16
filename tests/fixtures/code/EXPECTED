@@ -280,6 +280,10 @@ api/tls.rb:3 code.tls-verify-off
 api/tls.rb:4 code.tls-verify-off
 api/cipher.rb:1 code.weak-cipher
 api/cipher.rb:2 code.weak-cipher
+api/cipher.rb:4 code.weak-cipher
+api/cipher.rb:5 code.weak-cipher
+api/cipher.rb:6 code.weak-cipher
+api/cipher.rb:7 code.weak-cipher
 api/views.py:48 code.tls-verify-off
 api/views.py:49 code.tls-verify-off
 api/views.py:50 code.tls-verify-off
