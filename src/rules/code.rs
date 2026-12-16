@@ -609,13 +609,13 @@ pub static RULES: &[Rule] = &[
     ),
     // PHP's backtick operator is `shell_exec` under another name: `` $out = `ls $dir`; `` runs
     // the string as a shell command. Only a backtick where an expression starts (after `=`, `(`,
-    // `,`, `return`, `echo` or `print`) counts, so backticks quoting names in a SQL string stay
-    // quiet.
+    // `,`, `return`, `echo` or `print`) or one that starts its own line counts, so backticks quoting
+    // names in a SQL string stay quiet.
     rule!(
         "code.command-injection",
         High,
         php,
-        r"(?:[=(,.]|\b(?:return|echo|print))\s*`[^`\n]*\$[A-Za-z_{]",
+        r"(?:(?:[=(,.]|\b(?:return|echo|print))[ \t]*|(?m:^)[ \t]*)`[^`\n]*\$[A-Za-z_{]",
         None,
         CMD_MSG,
         CMD_FIX
