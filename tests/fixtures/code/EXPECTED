@@ -275,6 +275,9 @@ api/main.rs:18 code.jwt-none
 api/main.rs:19 code.jwt-none
 api/main.rs:21 code.sql-injection
 api/main.rs:23 code.command-injection
+api/main.rs:30 code.sql-injection
+api/main.rs:31 code.sql-injection
+api/main.rs:32 code.sql-injection
 api/tls.rb:1 code.tls-verify-off
 api/tls.rb:3 code.tls-verify-off
 api/tls.rb:4 code.tls-verify-off
