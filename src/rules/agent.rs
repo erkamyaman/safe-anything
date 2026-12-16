@@ -67,6 +67,23 @@ pub fn is_agent_file(f: &FileInfo) -> bool {
         || (f.under(".github/agents/") && f.name.ends_with(".agent.md"))
         || (f.under(".github/chatmodes/") && f.name.ends_with(".chatmode.md"))
         || f.under(".roo/rules/")
+        || f.under(".roo/commands/")
+        || {
+            let rooted = f.rooted();
+            let mut parts = rooted.split('/');
+            let mut prev = parts.next();
+            let mut curr = parts.next();
+            parts.any(|next| {
+                let matched = prev == Some(".roo")
+                    && curr
+                        .and_then(|c| c.strip_prefix("rules-"))
+                        .is_some_and(|m| !m.is_empty())
+                    && !next.is_empty();
+                prev = curr;
+                curr = Some(next);
+                matched
+            })
+        }
         || f.under(".kiro/steering/")
         || f.under(".agents/skills/")
         || f.under(".hermes/skills/")
