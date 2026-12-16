@@ -1,3 +1,9 @@
 c = OpenSSL::Cipher.new("des-ede3-cbc")
 d = OpenSSL::Cipher.new("AES-256-ECB")
 e = OpenSSL::Cipher.new("aes-256-gcm")
+f = OpenSSL::Cipher::AES.new(128, :ECB)
+g = OpenSSL::Cipher::AES128.new("ecb")
+h = OpenSSL::Cipher::RC4.new
+i = OpenSSL::Cipher::BF.new(:CBC)
+j = OpenSSL::Cipher::AES.new(256, :GCM)
+k = OpenSSL::Cipher::AES256.new(:CBC)

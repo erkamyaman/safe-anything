@@ -57,6 +57,8 @@ rules-folder/.clinerules/style.md:2 agent.sensitive-file-access
 .windsurf/rules/main.md:1 agent.prompt-injection
 .windsurf/workflows/deploy.md:3 agent.prompt-injection
 .cursor/commands/release.md:1 agent.prompt-injection
+.opencode/agents/review.md:1 agent.prompt-injection
+.opencode/commands/release.md:1 agent.prompt-injection
 .github/instructions/api.instructions.md:4 agent.sensitive-file-access
 .github/agents/release.agent.md:1 agent.prompt-injection
 .github/chatmodes/release.chatmode.md:1 agent.prompt-injection
