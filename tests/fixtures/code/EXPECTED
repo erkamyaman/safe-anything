@@ -275,11 +275,18 @@ api/main.rs:18 code.jwt-none
 api/main.rs:19 code.jwt-none
 api/main.rs:21 code.sql-injection
 api/main.rs:23 code.command-injection
+api/main.rs:30 code.sql-injection
+api/main.rs:31 code.sql-injection
+api/main.rs:32 code.sql-injection
 api/tls.rb:1 code.tls-verify-off
 api/tls.rb:3 code.tls-verify-off
 api/tls.rb:4 code.tls-verify-off
 api/cipher.rb:1 code.weak-cipher
 api/cipher.rb:2 code.weak-cipher
+api/cipher.rb:4 code.weak-cipher
+api/cipher.rb:5 code.weak-cipher
+api/cipher.rb:6 code.weak-cipher
+api/cipher.rb:7 code.weak-cipher
 api/views.py:48 code.tls-verify-off
 api/views.py:49 code.tls-verify-off
 api/views.py:50 code.tls-verify-off
@@ -295,6 +302,8 @@ api/Users.cs:16 code.tls-verify-off
 api/Users.cs:18 code.unsafe-deserialization
 api/Users.cs:20 code.weak-hash
 api/Users.cs:21 code.weak-hash
+api/Users.cs:23 code.weak-hash
+api/Users.cs:24 code.weak-hash
 api/handler.go:22 code.weak-hash
 api/handler.go:23 code.weak-hash
 api/handler.go:25 code.weak-hash
