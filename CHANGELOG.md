@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Code: `code.unsafe-deserialization` no longer reports `yaml.load` with `BaseLoader` or `CBaseLoader`,
-  by name or by position, since they build no Python objects (#655).
+  by name or by position, since they build no Python objects (#655 by @tannn86).
 - Code: `code.command-injection` in Rust now also reports `Command::new` with `zsh`, `dash`, `powershell`
   or `pwsh` followed by `-c` or `-Command`, not only `sh`, `bash` and `cmd` (#657 by @tannn86).
 - Code: `code.path-traversal` in Python now also reports paths built with `%` tuple values or
