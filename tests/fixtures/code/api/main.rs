@@ -34,3 +34,12 @@ let safe_one = client.query_one("SELECT * FROM users WHERE id = $1", &[&id]).awa
 let z = Command::new("zsh").arg("-c").arg(&user_cmd).output();
 let p = Command::new("powershell").args(["-Command", &user_cmd]).output();
 let build = Command::new("zsh").arg("build.zsh").output();
+let des = Des::new_from_slice(&key).unwrap();
+let tdes = TdesEde3::new(&key.into());
+let rc4 = Rc4::<U16>::new(&key.into());
+let ecb_enc = ecb::Encryptor::<aes::Aes128>::new(&key.into(), &iv.into());
+let ecb_dec = ecb::Decryptor::<aes::Aes128>::new(&key.into());
+type Aes128Ecb = Ecb<Aes128, Pkcs7>;
+let gcm = Aes256Gcm::new_from_slice(&key).unwrap();
+let cbc_enc = cbc::Encryptor::<aes::Aes128>::new(&key.into(), &iv.into());
+let tdes_eee = TdesEee2::new_from_slice(&key).unwrap();

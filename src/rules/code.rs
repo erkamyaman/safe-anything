@@ -1143,6 +1143,18 @@ pub static RULES: &[Rule] = &[
         "A weak cipher or ECB mode is used; ECB leaks patterns and DES/RC4 are broken.",
         "Use AES-GCM (crypto/cipher.NewGCM) or golang.org/x/crypto/chacha20poly1305."
     ),
+    // Rust: RustCrypto's `des` and `rc4` constructors (`Des::new_from_slice`, `TdesEde3::new`,
+    // `TdesEee2::new`, `Rc4::<U16>::new`) and the ECB mode types (`ecb::Encryptor`, `ecb::Decryptor`,
+    // and `Ecb<..>` from `block-modes`). `Aes256Gcm::new` and `cbc::Encryptor` stay quiet.
+    rule!(
+        "code.weak-cipher",
+        Medium,
+        rust,
+        r"\b(?:Des|Tdes(?:Ede|Eee)[23]|Rc4)\s*(?:::\s*<[^>\n]*>\s*)?::\s*(?:new|new_from_slice)\b|\becb\s*::\s*(?:Encryptor|Decryptor|Ecb)\b|\bEcb\s*<",
+        None,
+        "A weak cipher or ECB mode is used; ECB leaks patterns and DES/RC4 are broken.",
+        "Use AES-GCM (aes-gcm crate) or ChaCha20-Poly1305 with a random nonce."
+    ),
     // C#: DES, triple DES and RC2 from System.Security.Cryptography (the `Create()` factories and
     // the older `CryptoServiceProvider` classes), and ECB mode set on any symmetric algorithm.
     rule!(
