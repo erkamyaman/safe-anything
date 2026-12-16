@@ -4,7 +4,7 @@
 
 - Agent: VS Code and Copilot custom agents (`.github/agents/*.agent.md`) and chat modes
   (`.github/chatmodes/*.chatmode.md`) are now read as agent files, so prompt injection in them is
-  reported like it already was for `.github/prompts/`.
+  reported like it already was for `.github/prompts/` (#598 by @jay23606).
 - Code: `code.unsafe-deserialization` now also reports Kotlin's `ObjectInputStream(input)`, written
   without `new`, and the fully qualified `java.io.ObjectInputStream(...)` (#563 by @Moaz-Khur).
 - Agent: `agent.sensitive-file-access` now also reports Windows home paths: `%USERPROFILE%\`,
