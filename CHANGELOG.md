@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Code: `code.weak-hash` now also reports .NET's `IncrementalHash.CreateHash(HashAlgorithmName.MD5)` /
-  `...SHA1)` and `HashAlgorithm.Create("MD5")` / `HashAlgorithm.Create("SHA1")` (#658).
+  `...SHA1)` and `HashAlgorithm.Create("MD5")` / `HashAlgorithm.Create("SHA1")` (#658 by @tannn86).
 - Agent: OpenCode custom commands and agents (`.opencode/commands/*.md`, `.opencode/agents/*.md`, and the
   older singular `.opencode/command/` and `.opencode/agent/`) are now read as agent files, so prompt
   injection, remote scripts and sensitive file reads in them are reported (#664 by @jay23606).
