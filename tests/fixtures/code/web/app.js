@@ -123,3 +123,6 @@ app.get("/file", (req, res) => fs.readFile(`uploads/${req.query.name}`, cb));
 app.get("/page", (req, res) => res.sendFile(__dirname + "/public/" + req.query.page));
 app.get("/base", (req, res) => fs.readFile(`uploads/${path.basename(req.query.name)}`, cb));
 app.get("/base2", (req, res) => fs.readFile("uploads/" + path.basename(req.query.name), cb));
+app.post("/save", (req, res) => fs.writeFile(path.join(dir, req.params.name), req.body.data, cb));
+app.post("/stream", (req, res) => req.pipe(fs.createWriteStream(path.join(dir, req.params.name))));
+app.post("/save2", (req, res) => fs.writeFile(path.join(dir, "out.txt"), req.body.data, cb));
