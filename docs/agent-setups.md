@@ -12,7 +12,7 @@ decide what they may do are code, and safe-anything checks them like code.
 | `.cursor/mcp.json`, `.cursor/rules/`, `.cursor/commands/`, `.cursorrules` | Cursor |
 | `.vscode/mcp.json`, `.github/copilot-instructions.md`, `.github/instructions/*.instructions.md`, `.github/prompts/*.prompt.md`, `.github/agents/*.agent.md`, `.github/chatmodes/*.chatmode.md` | VS Code, Copilot |
 | `.gemini/settings.json`, `.gemini/commands/`, `GEMINI.md` | Gemini CLI |
-| `opencode.json`, `opencode.jsonc` | OpenCode |
+| `opencode.json`, `opencode.jsonc`, `.opencode/{commands,agents}/` | OpenCode |
 | `mcp_config.json`, `.windsurf/rules/`, `.windsurf/workflows/`, `.windsurfrules` | Windsurf |
 | `cline_mcp_settings.json`, `.clinerules` (a file or a folder) | Cline |
 | `.roo/rules/` | Roo Code |

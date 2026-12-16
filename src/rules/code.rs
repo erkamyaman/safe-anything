@@ -609,13 +609,13 @@ pub static RULES: &[Rule] = &[
     ),
     // PHP's backtick operator is `shell_exec` under another name: `` $out = `ls $dir`; `` runs
     // the string as a shell command. Only a backtick where an expression starts (after `=`, `(`,
-    // `,`, `return`, `echo` or `print`) counts, so backticks quoting names in a SQL string stay
-    // quiet.
+    // `,`, `return`, `echo` or `print`) or one that starts its own line counts, so backticks quoting
+    // names in a SQL string stay quiet.
     rule!(
         "code.command-injection",
         High,
         php,
-        r"(?:[=(,.]|\b(?:return|echo|print))\s*`[^`\n]*\$[A-Za-z_{]",
+        r"(?:(?:[=(,.]|\b(?:return|echo|print))[ \t]*|(?m:^)[ \t]*)`[^`\n]*\$[A-Za-z_{]",
         None,
         CMD_MSG,
         CMD_FIX
@@ -741,7 +741,7 @@ pub static RULES: &[Rule] = &[
         High,
         rust,
         concat!(
-            r#"\b(?:query|query_as|query_scalar|execute|prepare|sql_query|query_row|execute_batch|simple_query|batch_execute)\s*(?:::<[^>]*>\s*)?\(\s*&?\s*format!\(\s*r?#*"\s*"#,
+            r#"\b(?:query|query_as|query_scalar|execute|prepare|sql_query|query_row|query_one|query_opt|prepare_cached|execute_batch|simple_query|batch_execute)\s*(?:::<[^>]*>\s*)?\(\s*&?\s*format!\(\s*r?#*"\s*"#,
             kw!(dq!(multiline), esc_ws!())
         ),
         None,
@@ -1097,7 +1097,7 @@ pub static RULES: &[Rule] = &[
         "code.weak-hash",
         Low,
         code,
-        r#"createHash\(\s*['"](?i:md5|sha-?1)['"]|\bcrypto\.hash\(\s*['"](?i:md5|sha-?1)['"]|\bsubtle\.digest\(\s*['"](?i:sha-?1)['"]|hashlib\.(?:md5|sha1)\(|hashlib\.new\s*\(\s*['"](?i:md5|sha1)['"]|\b(?:md5|sha1)\.New\(\)|MessageDigest\.getInstance\(\s*"(?i:md5|sha-?1)"|\bDigestUtils\.(?:md5|sha1)(?:Hex)?\s*\(|\bHashing\.(?:md5|sha1)\s*\(\s*\)|\b(?:md5|sha1)\s*\(\s*\$\w*(?:pass|pwd)|\b(?:md5|sha1)\.Sum\s*\(|\b(?:MD5|SHA1)(?:CryptoServiceProvider|Managed)?\.Create\s*\(|new\s+(?:[\w.]+\.)?(?:MD5|SHA1)(?:CryptoServiceProvider|Managed)\s*\(|\b(?:MD5|SHA1)\.HashData(?:Async)?\s*\(|\bDigest::(?:MD5|SHA1)\b"#,
+        r#"createHash\(\s*['"](?i:md5|sha-?1)['"]|\bcrypto\.hash\(\s*['"](?i:md5|sha-?1)['"]|\bsubtle\.digest\(\s*['"](?i:sha-?1)['"]|hashlib\.(?:md5|sha1)\(|hashlib\.new\s*\(\s*['"](?i:md5|sha1)['"]|\b(?:md5|sha1)\.New\(\)|MessageDigest\.getInstance\(\s*"(?i:md5|sha-?1)"|\bDigestUtils\.(?:md5|sha1)(?:Hex)?\s*\(|\bHashing\.(?:md5|sha1)\s*\(\s*\)|\b(?:md5|sha1)\s*\(\s*\$\w*(?:pass|pwd)|\b(?:md5|sha1)\.Sum\s*\(|\b(?:MD5|SHA1)(?:CryptoServiceProvider|Managed)?\.Create\s*\(|new\s+(?:[\w.]+\.)?(?:MD5|SHA1)(?:CryptoServiceProvider|Managed)\s*\(|\b(?:MD5|SHA1)\.HashData(?:Async)?\s*\(|\bIncrementalHash\.CreateHash\s*\(\s*HashAlgorithmName\.(?:MD5|SHA1)\b|\bHashAlgorithm\.Create\s*\(\s*"(?i:md5|sha-?1)"|\bDigest::(?:MD5|SHA1)\b"#,
         Some(r"usedforsecurity\s*=\s*False\b"),
         "MD5 and SHA-1 are broken for security use (collisions; too fast for passwords).",
         "Use SHA-256 or better for integrity, and bcrypt, scrypt or Argon2 for passwords. Ignore if this is a non-security checksum."
@@ -1153,6 +1153,17 @@ pub static RULES: &[Rule] = &[
         None,
         "A weak cipher or ECB mode is used; ECB leaks patterns and DES/RC4 are broken.",
         "Use AesGcm (or Aes with CBC and an HMAC) with a random nonce or IV."
+    ),
+    // Ruby: `OpenSSL::Cipher::AES.new(128, :ECB)` / `AES128.new(:ECB)` (ECB mode) and the RC2, RC4 and
+    // Blowfish per-cipher classes, which build the same names as `OpenSSL::Cipher.new` below.
+    rule!(
+        "code.weak-cipher",
+        Medium,
+        rb,
+        r#"\bOpenSSL::Cipher::(?:AES(?:128|192|256)?\.new\s*\([^)\n]*[:'"](?i:ecb)\b|(?:RC[24]|BF)\w*\.new\b)"#,
+        None,
+        "A weak cipher or ECB mode is used; ECB leaks patterns and DES/RC4 are broken.",
+        "Use AES-GCM or ChaCha20-Poly1305 with a random nonce."
     ),
     // Ruby: `OpenSSL::Cipher.new("des-ede3-cbc")` or an ECB mode, like the PHP entry below.
     rule!(
