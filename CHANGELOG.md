@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Classify Roo Code `.roo/commands/` and `.roo/rules-<mode>/` directories as agent files (#656).
+- Agent: Roo Code commands (`.roo/commands/`) and mode rules (`.roo/rules-<mode>/`, like `.roo/rules-code/`)
+  are now read as agent files, so prompt injection in them is reported like in `.roo/rules/` (#656 by @tridev-tej).
 - Code: `code.weak-hash` now also reports Node's one-shot `crypto.hash("md5", ...)` /
   `crypto.hash("sha1", ...)` and Web Crypto's `crypto.subtle.digest("SHA-1", ...)` (#662 by @JuanMCanchala).
 - Agent: VS Code and Copilot custom agents (`.github/agents/*.agent.md`) and chat modes
