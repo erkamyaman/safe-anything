@@ -912,7 +912,7 @@ pub static RULES: &[Rule] = &[
         "code.path-traversal",
         High,
         py,
-        r#"\b(?:open|send_file|send_from_directory)\s*\(\s*(?:os\.path\.join\s*\([^()]*?|[rRbBuU]?["'][^"'\n]*["']\s*(?:\+\s*|%\s*(?:\(\s*(?:[^()\n]*?,\s*)?)?|\.\s*format\s*\(\s*(?:[^()\n]*?,\s*)?(?:\w+\s*=\s*)?)|[rR]?[fF][rR]?["'][^"'\n]*\{)?request\.(?:args|form|values|GET|POST|files|json)"#,
+        r#"\b(?:open|send_file|send_from_directory)\s*\(\s*(?:os\.path\.join\s*\([^()]*?|[rRbBuU]?["'][^"'\n]*["']\s*(?:\+\s*|%\s*(?:\(\s*(?:(?:[^()\n]|\([^()\n]*\))*?,\s*)?)?|\.\s*format\s*\(\s*(?:(?:[^()\n]|\([^()\n]*\))*?,\s*)?(?:\w+\s*=\s*)?)|[rR]?[fF][rR]?["'][^"'\n]*\{)?request\.(?:args|form|values|GET|POST|files|json)"#,
         None,
         "A file path comes straight from the request, so ../ can reach any file on the server (path traversal).",
         "Resolve the path against a fixed base directory and reject results outside it, or map ids to known files."
