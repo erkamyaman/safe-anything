@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Code: `code.path-traversal` now also reports JavaScript write and remove calls with a request value in
+  the path: `writeFile`, `writeFileSync`, `appendFile`, `appendFileSync`, `createWriteStream`, `rm` and
+  `rmSync` (#660).
 - Code: `code.weak-hash` now also reports Node's one-shot `crypto.hash("md5", ...)` /
   `crypto.hash("sha1", ...)` and Web Crypto's `crypto.subtle.digest("SHA-1", ...)` (#662 by @JuanMCanchala).
 - Agent: VS Code and Copilot custom agents (`.github/agents/*.agent.md`) and chat modes

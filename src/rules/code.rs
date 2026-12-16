@@ -903,7 +903,7 @@ pub static RULES: &[Rule] = &[
         "code.path-traversal",
         High,
         js,
-        r#"\b(?:sendFile|readFile|readFileSync|createReadStream|download|unlink|unlinkSync)\s*\(\s*(?:path\.(?:join|resolve)\s*\([^()]*?|`[^`]*\$\{\s*|(?:["'][^"'\n]*["']|__dirname)(?:\s*\+\s*["'][^"'\n]*["'])*\s*\+\s*)?req\.(?:query|params|body)"#,
+        r#"\b(?:sendFile|readFile|readFileSync|createReadStream|download|unlink|unlinkSync|writeFile|writeFileSync|appendFile|appendFileSync|createWriteStream|rm|rmSync)\s*\(\s*(?:path\.(?:join|resolve)\s*\([^()]*?|`[^`]*\$\{\s*|(?:["'][^"'\n]*["']|__dirname)(?:\s*\+\s*["'][^"'\n]*["'])*\s*\+\s*)?req\.(?:query|params|body)"#,
         Some(r"\broot\s*:"),
         "A file path comes straight from the request, so ../ can reach any file on the server (path traversal).",
         "Resolve the path against a fixed base directory and reject results outside it, or map ids to known files."
