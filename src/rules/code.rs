@@ -36,6 +36,9 @@ fn scala(f: &FileInfo) -> bool {
 fn php(f: &FileInfo) -> bool {
     f.ext_in(&["php", "phtml", "php5"])
 }
+fn blade(f: &FileInfo) -> bool {
+    f.name.ends_with(".blade.php")
+}
 fn rb(f: &FileInfo) -> bool {
     f.ext_in(&["rb", "erb", "haml"])
 }
@@ -440,6 +443,18 @@ pub static RULES: &[Rule] = &[
         None,
         "A value is written with Html.Raw, so Razor will not encode it (XSS if it holds user input).",
         "Let Razor encode it (`@Model.Value`), or sanitize the HTML with an allow-list sanitizer first."
+    ),
+    // Laravel Blade (`.blade.php`): `{{ }}` escapes, `{!! !!}` prints raw. Wrapping the value in
+    // `e()`, `htmlspecialchars()` or `nl2br(e())`, or printing a quoted literal, stays quiet; so does
+    // `@{!! ... !!}`, which Blade shows as text.
+    rule!(
+        "code.xss-raw-html",
+        Medium,
+        blade,
+        r"(?m)(?:^|[^@])\{!![^\n]*?(?:!!\}|$)",
+        Some(r#"^.?\{!!\s*(?:(?:e|htmlspecialchars)\(|nl2br\(\s*e\(|(?:'[^']*'|"[^"]*")\s*!!\})"#),
+        "A value is printed with {!! !!}, so Blade will not escape it (XSS if it holds user input).",
+        "Print it with {{ }} so Blade escapes it, or sanitize the HTML with an allow-list sanitizer first."
     ),
     rule!(
         "code.eval",
@@ -1910,6 +1925,14 @@ pub(crate) fn rails_redirect_own_host_only(src: &str, matched: &str, end: usize)
         code.push(c);
     }
     RAILS_OWN_HOST_ONLY.is_match(&code)
+}
+
+/// Whether `at` is inside a Blade `{{-- ... --}}` comment.
+pub(crate) fn inside_blade_comment(src: &str, at: usize) -> bool {
+    let before = &src[..at];
+    before
+        .rfind("{{--")
+        .is_some_and(|open| !before[open..].contains("--}}"))
 }
 
 /// Whether the ERB `<%==` tag at `at` in `src` is only text inside an ERB comment, `<%# ... %>`:

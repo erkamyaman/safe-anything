@@ -501,6 +501,8 @@ web/app.js:116 code.eval
 web/app.js:122 code.path-traversal
 web/app.js:123 code.path-traversal
 web/Profile.cshtml:1 code.xss-raw-html
+web/comments.blade.php:1 code.xss-raw-html
+web/comments.blade.php:7 code.xss-raw-html
 web/app.js:119 code.open-redirect
 web/app.js:120 code.open-redirect
 api/tls_clients.py:4 code.tls-verify-off

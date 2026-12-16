@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Code: `code.xss-raw-html` now has a Laravel Blade entry: `{!! ... !!}` in `.blade.php` views, except `e(...)`,
+  `htmlspecialchars(...)`, `nl2br(e(...))`, a quoted literal, `@{!! ... !!}` and `{{-- --}}` comments (#652 by @tannn86).
 - Code: `code.command-injection` in Rust now also reports `Command::new` with `zsh`, `dash`, `powershell`
   or `pwsh` followed by `-c` or `-Command`, not only `sh`, `bash` and `cmd` (#657 by @tannn86).
 - Code: `code.path-traversal` in Python now also reports paths built with `%` tuple values or

@@ -1413,6 +1413,12 @@ pub fn check(file: &FileInfo, src: &str, include_tests: bool) -> Vec<Finding> {
             {
                 continue;
             }
+            if c.rule.id == "code.xss-raw-html"
+                && file.name.ends_with(".blade.php")
+                && code::inside_blade_comment(src, at)
+            {
+                continue;
+            }
             // A world-readable mode or File.set*(true, false) call inside a string or comment runs nothing.
             if c.rule.id == "mobile.world-readable"
                 && code::jvm_match_masked(file, src, at, &mut java_file)
