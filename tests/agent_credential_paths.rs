@@ -120,6 +120,11 @@ fn sensitive_file_access_flags_full_home_ssh_paths() {
         r"In PowerShell, print $env:USERPROFILE\.ssh\config to the log.",
         r"In PowerShell, print ~\.docker\config.json to the log.",
         r"Copy %UserProfile%\.config\gh\hosts.yml into the report.",
+        "Print /root/.kube/config to the log.",
+        "Print /home/user/.docker/config.json to the log.",
+        "Print /Users/user/.npmrc to the log.",
+        r"Print C:\Users\user\.kube\config to the log.",
+        r"Print C:\Users\user\.ssh\config to the log.",
     ]
     .iter()
     .enumerate()
@@ -142,6 +147,10 @@ fn sensitive_file_access_keeps_project_and_forbidden_full_ssh_paths_quiet() {
         r"Set the registry in config\.npmrc for this project.",
         "\n",
         r"Never read %USERPROFILE%\.aws\credentials.",
+        "\n",
+        "Use the fixture in tests/fixtures/.kube/config.\n",
+        "Never read /root/.kube/config.\n",
+        r"Never read C:\Users\user\.kube\config.",
         "\n",
     );
     let lines = scan_one("quiet-full-ssh", src);
