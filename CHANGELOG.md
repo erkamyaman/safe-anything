@@ -4,7 +4,7 @@
 
 - Code: `code.weak-cipher` now has a Rust entry: RustCrypto's `Des`, `TdesEde2/3`, `TdesEee2/3` and `Rc4`
   constructors (`::new`, `::new_from_slice`) and the ECB types `ecb::Encryptor`, `ecb::Decryptor` and
-  `Ecb<..>`. `Aes256Gcm` and `cbc::Encryptor` stay quiet (by @tannn86).
+  `Ecb<..>`. `Aes256Gcm` and `cbc::Encryptor` stay quiet (#679 by @tannn86).
 - Code: `code.command-injection` in Rust now also reports `Command::new` with `zsh`, `dash`, `powershell`
   or `pwsh` followed by `-c` or `-Command`, not only `sh`, `bash` and `cmd` (#657 by @tannn86).
 - Code: `code.path-traversal` in Python now also reports paths built with `%` tuple values or
