@@ -126,3 +126,8 @@ app.get("/base2", (req, res) => fs.readFile("uploads/" + path.basename(req.query
 app.post("/save", (req, res) => fs.writeFile(path.join(dir, req.params.name), req.body.data, cb));
 app.post("/stream", (req, res) => req.pipe(fs.createWriteStream(path.join(dir, req.params.name))));
 app.post("/save2", (req, res) => fs.writeFile(path.join(dir, "out.txt"), req.body.data, cb));
+axios.delete(req.query.url);
+axios.delete("https://api.example.com/expired-sessions");
+axios.patch(req.body.url, data);
+axios.head(req.params.target);
+axios.options(req.query.url);
