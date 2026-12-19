@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Config: `config.gha-script-injection` now also reports `github.event.pages[0].page_name` (and `pages.*.page_name`)
+  in a `run:` step, like the other outsider-written event fields.
 - Code: `code.command-injection` in Go now also reports `exec.CommandContext` when the context argument
   is a call or field expression (such as `r.Context()` or `context.Background()`), and `exec.Command` /
   `exec.CommandContext` with `zsh`, `dash`, `powershell` or `pwsh` followed by `-c` or `-Command` (#680 by @brixtonpham).
