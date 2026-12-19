@@ -14,7 +14,7 @@ by this repository's tests (a fixture per family with safe look-alikes that must
 | Agent setups | Verified | anthropics/skills, vercel-labs/agent-skills, a real `~/.claude` (2026-11-22) | no false prompt-injection hits left on skills that warn against injection; MCP-config checks tested on fixtures only |
 | Mobile | Tested | none | Android manifest, network security config, WebView, iOS plist, storage on fixtures |
 | Config | Verified | Juice Shop Terraform and workflows, modelcontextprotocol/servers (2026-11-22) | open ingress, `pull_request_target`, unpinned actions found; build-stage `FROM` and action inputs no longer flagged |
-| Dependencies | Verified | the dependency fixture against live OSV.dev (2026-11-22) | that run covered 13 packages in six ecosystems: real advisories, nearest fixed version. The fixture has grown since to 32 packages from 15 lockfiles in eight ecosystems (npm, PyPI, Go, RubyGems, crates.io, Packagist, Pub, SwiftURL); `tests/scan.rs` reads all of them with a stub advisory source, and the added lockfiles have not been run against live OSV.dev |
+| Dependencies | Verified | the dependency fixture against live OSV.dev (2026-11-22) | that run covered 13 packages in six ecosystems: real advisories, nearest fixed version. The fixture has since grown to 32 packages from 15 lockfiles in eight ecosystems (npm, PyPI, Go, RubyGems, crates.io, Packagist, Pub, SwiftURL); `tests/scan.rs` reads all of them with a stub advisory source, and the added lockfiles have not been run against live OSV.dev |
 
 ## Outputs
 
