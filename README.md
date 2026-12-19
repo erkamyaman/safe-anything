@@ -227,7 +227,7 @@ same. Status per family: [docs/STATUS.md](docs/STATUS.md).
 ## How it works
 
 One parallel walk over the repository (the `ignore` crate, the walker behind ripgrep), one read per
-file, and every rule that applies run as a compiled regex. Where a pattern can't tell right from
+file, and every rule that applies is run as a compiled regex. Where a pattern can't tell right from
 wrong, the file is parsed: MCP configs as JSON with comments, Dockerfile stages, and every
 lockfile listed under Dependencies. Nothing is executed. The only network call is the dependency check, which sends package
 names and versions to OSV.dev ([privacy](docs/privacy.md)).
