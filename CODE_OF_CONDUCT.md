@@ -2,7 +2,7 @@
 
 ## Our pledge
 
-We want safe-anything to be a welcoming project for everyone, whatever their age, body, disability,
+We want safe-anything to be a welcoming project for everyone, whatever their age, body size, disability,
 ethnicity, gender identity and expression, level of experience, education, nationality, personal
 appearance, race, religion, or sexual identity and orientation.
 
