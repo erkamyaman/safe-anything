@@ -277,5 +277,11 @@ jobs:
       dind:
         image: docker:27-dind
         options: --name dind --privileged
+  wiki-page-name:
+    steps:
+      - run: echo "${{ github.event.pages[0].page_name }}"
+      - env:
+          PAGE: ${{ github.event.pages[0].page_name }}
+        run: echo "$PAGE"
 concurrency:
   group: ci-${{ github.head_ref || github.run_id }}

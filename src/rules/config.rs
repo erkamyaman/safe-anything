@@ -644,7 +644,7 @@ static PUBLIC_ACL: LazyLock<Regex> = LazyLock::new(|| rule_regex("config.tf-publ
 // The `github` fields an outsider writes.
 static GHA_OUTSIDE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"^(?:github\.(?:event\.(?:issue|pull_request|comment|review|review_comment|discussion|head_commit|commits|pages)[\w.\[\]*]*\.(?:title|body|message|name|label|ref|email|default_branch)|event\.workflow_run\.(?:head_branch|display_title|head_commit\.(?:message|(?:author|committer)\.(?:name|email)))|head_ref))$",
+        r"^(?:github\.(?:event\.(?:issue|pull_request|comment|review|review_comment|discussion|head_commit|commits|pages)[\w.\[\]*]*\.(?:title|body|message|name|label|ref|email|default_branch|page_name)|event\.workflow_run\.(?:head_branch|display_title|head_commit\.(?:message|(?:author|committer)\.(?:name|email)))|head_ref))$",
     )
     .unwrap()
 });
