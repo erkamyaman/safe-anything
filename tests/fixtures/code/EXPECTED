@@ -545,3 +545,7 @@ api/views.py:136 code.path-traversal
 api/views.py:139 code.path-traversal
 api/views.py:140 code.path-traversal
 api/views.py:141 code.path-traversal
+web/app.js:129 code.ssrf
+web/app.js:131 code.ssrf
+web/app.js:132 code.ssrf
+web/app.js:133 code.ssrf
