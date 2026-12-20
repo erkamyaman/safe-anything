@@ -639,7 +639,7 @@ pub static RULES: &[Rule] = &[
         "code.command-injection",
         High,
         rb,
-        r#"\b(?:system|exec|spawn|IO\.popen|Open3\.(?:capture2e|capture2|capture3|popen2|popen3|pipeline))\s*\(?\s*"[^"]*#\{|`[^`\n]*#\{|%x\([^)\n]*#\{"#,
+        r#"\b(?:system|exec|spawn|IO\.popen|Open3\.(?:capture2e|capture2|capture3|popen2|popen3|pipeline))\s*\(?\s*"[^"]*#\{|[=(,\[{][ \t]*`[^`]*#\{|`[^`\n]*#\{|%x\([^)]*#\{"#,
         None,
         CMD_MSG,
         CMD_FIX

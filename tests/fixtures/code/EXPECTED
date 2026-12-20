@@ -2,6 +2,8 @@ api/backtick_then_system.rb:2 code.command-injection
 api/backtick_then_system.rb:3 code.command-injection
 api/backtick_then_system.rb:5 code.command-injection
 api/backtick_then_system.rb:6 code.command-injection
+api/backtick_then_system.rb:11 code.command-injection
+api/backtick_then_system.rb:14 code.command-injection
 api/Repo.kt:1 code.sql-injection
 api/Repo.kt:2 code.sql-injection
 api/Repo.scala:1 code.sql-injection

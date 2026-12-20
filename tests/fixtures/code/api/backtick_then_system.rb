@@ -6,3 +6,15 @@ def run(params)
   %x(ls #{params[:q]})
   system("true")
 end
+
+def run_long(params)
+  out = `
+    git clone #{params[:u]}
+  `
+  %x(
+    tar xf #{params[:a]}
+  )
+  `
+    uptime
+  `
+end
