@@ -1128,13 +1128,13 @@ pub static RULES: &[Rule] = &[
         "MD5 and SHA-1 are broken for security use (collisions; too fast for passwords).",
         "Use SHA-256 or better for integrity, and bcrypt, scrypt or Argon2 for passwords. Ignore if this is a non-security checksum."
     ),
-    // pycryptodome (`from Crypto.Hash import MD5, SHA1`) and crypto-js (`CryptoJS.MD5(...)`).
-    // `SHA256.new` and `CryptoJS.SHA256` stay quiet.
+    // pycryptodome (`from Crypto.Hash import MD5, SHA1`) and crypto-js, one-shot (`CryptoJS.MD5(...)`)
+    // or progressive (`CryptoJS.algo.MD5.create()`). `SHA256.new` and `CryptoJS.SHA256` stay quiet.
     rule!(
         "code.weak-hash",
         Low,
         js_py,
-        r"\b(?:MD5|SHA1)\s*\.\s*new\s*\(|\bCryptoJS\s*\.\s*(?:MD5|SHA1)\s*\(",
+        r"\b(?:MD5|SHA1)\s*\.\s*new\s*\(|\bCryptoJS\s*\.\s*(?:(?:MD5|SHA1)\s*\(|algo\s*\.\s*(?:MD5|SHA1)\s*\.\s*create\s*\()",
         None,
         "MD5 and SHA-1 are broken for security use (collisions; too fast for passwords).",
         "Use SHA-256 or better for integrity, and bcrypt, scrypt or Argon2 for passwords. Ignore if this is a non-security checksum."

@@ -7,3 +7,6 @@ const f = crypto.subtle.digest("SHA-1", bytes);
 const g = crypto.hash("sha1", pw);
 const h = crypto.hash("sha256", pw);
 const i = crypto.subtle.digest("SHA-256", bytes);
+const j = CryptoJS.algo.MD5.create();
+const k = CryptoJS.algo.SHA1.create();
+const l = CryptoJS.algo.SHA256.create();
