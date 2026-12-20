@@ -4,6 +4,8 @@
 
 - Code: `code.ssrf` now also reports request-derived URLs passed to Axios `delete`, `patch`, `head`
   and `options` methods (#682 by @leninworld).
+- Code: the Ruby entry of `code.command-injection` no longer lets a backtick command or `%x(...)` match run on
+  into the next line, so a `system("...#{x}")` or `exec(...)` right after a backtick line is reported again.
 - Code: `code.command-injection` in Go now also reports `exec.CommandContext` when the context argument
   is a call or field expression (such as `r.Context()` or `context.Background()`), and `exec.Command` /
   `exec.CommandContext` with `zsh`, `dash`, `powershell` or `pwsh` followed by `-c` or `-Command` (#680 by @brixtonpham).
