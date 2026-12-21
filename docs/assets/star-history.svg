@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="800" height="250" viewBox="0 0 800 250" role="img" aria-labelledby="title">
-  <title id="title">Star history of safe-anything: 1173 GitHub stars</title>
+  <title id="title">Star history of safe-anything: 1335 GitHub stars</title>
   <rect width="800" height="250" rx="12" fill="#ffffff"/>
   <g font-family="system-ui, sans-serif">
     <text x="26" y="35" font-size="21" font-weight="600" fill="#1f2328">GitHub stars</text>
@@ -7,12 +7,12 @@
   <path d="M70 202H766" stroke="#d1d9e0"/>
   <text x="58" y="207" text-anchor="end">0</text>
   <path d="M70 130H766" stroke="#d1d9e0"/>
-  <text x="58" y="135" text-anchor="end">587</text>
+  <text x="58" y="135" text-anchor="end">668</text>
   <path d="M70 58H766" stroke="#d1d9e0"/>
-  <text x="58" y="63" text-anchor="end">1173</text>
-  <path d="M70 202H100V182H131V137H161V123H191V112H221V104H252V99H282V97H312V93H342V88H373V84H403V82H433V81H463V79H494V77H524V74H554V72H584V71H615V68H645V65H675V63H705V61H736V59H766V58" stroke="#b74e20" stroke-width="3" fill="none"/>
+  <text x="58" y="63" text-anchor="end">1335</text>
+  <path d="M70 202H94V184H118V145H142V132H166V123H190V116H214V112H238V110H262V106H286V102H310V98H334V97H358V95H382V93H406V92H430V89H454V88H478V87H502V85H526V82H550V80H574V78H598V76H622V75H646V74H670V71H694V67H718V63H742V60H766V58" stroke="#b74e20" stroke-width="3" fill="none"/>
   <text x="70" y="230">2026-11-21</text>
-  <text x="766" y="230" text-anchor="end">2026-12-14</text>
+  <text x="766" y="230" text-anchor="end">2026-12-20</text>
     </g>
   </g>
 </svg>
