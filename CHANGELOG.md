@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Code: `code.weak-hash` now also reports crypto-js's progressive hashers, `CryptoJS.algo.MD5.create()` and
+  `CryptoJS.algo.SHA1.create()`. `CryptoJS.algo.SHA256.create()` stays quiet.
 - Code: `code.ssrf` now also reports request-derived URLs passed to Axios `delete`, `patch`, `head`
   and `options` methods (#682 by @leninworld).
 - Code: the Ruby entry of `code.command-injection` no longer lets a match run on from the closing backtick of
