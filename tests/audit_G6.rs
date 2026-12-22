@@ -303,6 +303,22 @@ fn host_settings_quoted_in_a_long_line_are_judged_in_one_pass() {
 }
 
 #[test]
+fn unclosed_capability_lists_do_not_stall_the_scan() {
+    let yaml = format!(
+        "services:\n  a:\n{}",
+        "    cap_add: [CHOWN,\n".repeat(5_000)
+    );
+    let start = Instant::now();
+    let found = scan(&[("docker-compose.yml", &yaml)]);
+    assert!(only(&found, "privileged-container").is_empty(), "{found:?}");
+    assert!(
+        start.elapsed().as_secs() < 10,
+        "scan took {:?}",
+        start.elapsed()
+    );
+}
+
+#[test]
 fn a6_9_terraform_open_ingress_reads_the_hcl_around_the_key() {
     let tf = concat!(
         "resource \"aws_security_group\" \"a\" {\n",
@@ -439,6 +455,131 @@ fn a6_11_privileged_and_host_access_in_every_yaml_spelling() {
         only(&found, "k8s-host-access"),
         ["a.yaml:17", "a.yaml:18", "a.yaml:19", "a.yaml:20"]
     );
+}
+
+#[test]
+fn privileged_container_reports_dangerous_compose_cap_add() {
+    let compose = concat!(
+        "services:\n",
+        "  sys-admin:\n",
+        "    cap_add: [SYS_ADMIN]\n",
+        "  all:\n",
+        "    cap_add: [ALL]\n",
+        "  normalized:\n",
+        "    cap_add: [cap_sys_admin]\n",
+        "  safe:\n",
+        "    cap_add: [NET_BIND_SERVICE, CHOWN]\n",
+        "    cap_drop: [ALL]\n",
+    );
+    let found = scan(&[("docker-compose.yml", compose)]);
+    assert_eq!(
+        only(&found, "privileged-container"),
+        [
+            "docker-compose.yml:3",
+            "docker-compose.yml:5",
+            "docker-compose.yml:7"
+        ],
+        "{found:?}"
+    );
+}
+
+#[test]
+fn privileged_container_reports_dangerous_kubernetes_capability_add() {
+    let kubernetes = concat!(
+        "spec:\n",
+        "  containers:\n",
+        "    - name: sys-admin\n",
+        "      securityContext:\n",
+        "        capabilities:\n",
+        "          add: [\"SYS_ADMIN\"]\n",
+        "    - name: all\n",
+        "      securityContext:\n",
+        "        capabilities:\n",
+        "          add: [\"ALL\"]\n",
+        "    - name: safe\n",
+        "      securityContext:\n",
+        "        capabilities:\n",
+        "          add: [\"NET_BIND_SERVICE\", \"CHOWN\"]\n",
+        "          drop: [\"ALL\"]\n",
+    );
+    let found = scan(&[("deployment.yaml", kubernetes)]);
+    assert_eq!(
+        only(&found, "privileged-container"),
+        ["deployment.yaml:6", "deployment.yaml:10"],
+        "{found:?}"
+    );
+}
+
+#[test]
+fn privileged_container_reads_indentless_capability_sequences() {
+    let yaml = concat!(
+        "services:\n",
+        "  compose:\n",
+        "    cap_add:\n",
+        "    - SYS_ADMIN\n",
+        "spec:\n",
+        "  containers:\n",
+        "  - securityContext:\n",
+        "      capabilities:\n",
+        "        add:\n",
+        "        - ALL\n",
+    );
+    let found = scan(&[("indentless.yaml", yaml)]);
+    assert_eq!(
+        only(&found, "privileged-container"),
+        ["indentless.yaml:3", "indentless.yaml:9"],
+        "{found:?}"
+    );
+}
+
+#[test]
+fn privileged_container_reads_multiline_flow_capability_sequences() {
+    let yaml = concat!(
+        "services:\n",
+        "  dangerous:\n",
+        "    cap_add: [\n",
+        "      NET_BIND_SERVICE,\n",
+        "      SYS_ADMIN\n",
+        "    ]\n",
+        "  safe:\n",
+        "    cap_add: [\n",
+        "      NET_BIND_SERVICE,\n",
+        "      CHOWN\n",
+        "    ]\n",
+        "  escaped-break:\n",
+        "    cap_add: [\"NET_BIND_SERVICE\\\n",
+        "      \", CHOWN]\n",
+        "spec:\n",
+        "  containers:\n",
+        "  - securityContext:\n",
+        "      capabilities:\n",
+        "        add: [\n",
+        "          NET_BIND_SERVICE,\n",
+        "          ALL\n",
+        "        ]\n",
+    );
+    let found = scan(&[("compose.yaml", yaml)]);
+    assert_eq!(
+        only(&found, "privileged-container"),
+        ["compose.yaml:3", "compose.yaml:19"],
+        "{found:?}"
+    );
+}
+
+#[test]
+fn privileged_container_requires_exact_enclosing_key_names() {
+    let yaml = concat!(
+        "# securityContext capabilities add: [ALL]\n",
+        "securityContextual: {capabilitiesExtra: {add: [ALL]}}\n",
+        "securityContext:\n",
+        "  capabilities-note: unrelated\n",
+        "  capabilities:\n",
+        "    add: [NET_BIND_SERVICE]\n",
+        "metadata:\n",
+        "  note: securityContext capabilities\n",
+    );
+    let found = scan(&[("unrelated.yaml", yaml)]);
+    assert!(only(&found, "privileged-container").is_empty(), "{found:?}");
 }
 
 #[test]
