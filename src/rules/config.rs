@@ -497,8 +497,9 @@ pub static RULES: &[Rule] = &[
         yaml,
         // Also a GitHub Actions `options: --privileged` (a job or service container), which
         // is the same `docker run --privileged`. The flag must be a whole word. `keep` only
-        // accepts the `options` group in a workflow.
-        r#"(?m)(?:^[ \t]*(?:-[ \t]+)?|[{,][ \t]*)["']?(?:privileged|allowPrivilegeEscalation)["']?[ \t]*:[ \t]*(?:(?i:true)\b|"(?i:true)"|'(?i:true)')|(?P<options>(?:^[ \t]*(?:-[ \t]+)?|[{,][ \t]*)["']?options["']?[ \t]*:[ \t]*[^\n]*?[\s"']--privileged(?:[\s"'}]|$))"#,
+        // accepts the `options` group in a workflow. `capability_add` is filtered in `keep`:
+        // Compose uses `cap_add`, while Kubernetes requires `securityContext.capabilities.add`.
+        r#"(?m)(?:^[ \t]*(?:-[ \t]+)?|[{,][ \t]*)["']?(?:privileged|allowPrivilegeEscalation)["']?[ \t]*:[ \t]*(?:(?i:true)\b|"(?i:true)"|'(?i:true)')|(?P<options>(?:^[ \t]*(?:-[ \t]+)?|[{,][ \t]*)["']?options["']?[ \t]*:[ \t]*[^\n]*?[\s"']--privileged(?:[\s"'}]|$))|(?P<capability_add>(?:^[ \t]*(?:-[ \t]+)?|[{,][ \t]*)["']?(?i:cap_add|add)["']?[ \t]*:)"#,
         None,
         "A container runs privileged (or may gain privileges), which gives it near-root access to the host.",
         "Remove privileged and set allowPrivilegeEscalation: false; add only the capabilities you need."
@@ -652,6 +653,12 @@ static GHA_OUTSIDE: LazyLock<Regex> = LazyLock::new(|| {
 static REMOTE_SCRIPT: LazyLock<Regex> = LazyLock::new(|| rule_regex("config.remote-script"));
 static PRIVILEGED: LazyLock<Regex> = LazyLock::new(|| rule_regex("config.privileged-container"));
 static HOST_ACCESS: LazyLock<Regex> = LazyLock::new(|| rule_regex("config.k8s-host-access"));
+static DANGEROUS_CAPABILITY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?i)(?:^|[\[,\s])["']?(?:CAP_SYS_ADMIN|SYS_ADMIN|ALL)["']?(?:$|[\],\s])"#,
+    )
+    .unwrap()
+});
 
 fn rule_regex(id: &str) -> Regex {
     let rule = RULES
@@ -659,6 +666,103 @@ fn rule_regex(id: &str) -> Regex {
         .find(|r| r.id == id)
         .expect("the rule is in RULES");
     Regex::new(rule.pattern).unwrap()
+}
+
+fn yaml_inline_value(line: &str, start: usize) -> &str {
+    let bytes = line.as_bytes();
+    let mut at = start;
+    let mut depth = 0usize;
+    let mut quote = None;
+    while let Some(&byte) = bytes.get(at) {
+        match quote {
+            Some(b'"') if byte == b'\\' => at += 1,
+            Some(q) if byte == q => quote = None,
+            Some(_) => {}
+            None => match byte {
+                b'"' | b'\'' => quote = Some(byte),
+                b'[' | b'{' => depth += 1,
+                b']' | b'}' if depth > 0 => depth -= 1,
+                b']' | b'}' | b',' if depth == 0 => break,
+                _ => {}
+            },
+        }
+        at += 1;
+    }
+    line[start..at].trim()
+}
+
+fn yaml_line_key(line: &str) -> Option<&str> {
+    let code = &line[..yaml_comment_start(line).unwrap_or(line.len())];
+    let mut rest = code.trim_start();
+    if let Some(after) = rest.strip_prefix('-') {
+        rest = after.trim_start();
+    }
+    let (key, _) = rest.split_once(':')?;
+    let key = key.trim().trim_matches(['"', '\'']);
+    (!key.is_empty()).then_some(key)
+}
+
+fn yaml_ancestors(text: &Text, line: usize, indent: usize) -> Vec<String> {
+    let mut ancestors = Vec::new();
+    let mut outer = indent;
+    for n in (1..line).rev() {
+        let candidate = text.line(n);
+        let code = &candidate[..yaml_comment_start(candidate).unwrap_or(candidate.len())];
+        if code.trim().is_empty() {
+            continue;
+        }
+        let candidate_indent = code.len() - code.trim_start().len();
+        if candidate_indent >= outer {
+            continue;
+        }
+        if let Some(key) = yaml_line_key(code) {
+            ancestors.push(key.to_ascii_lowercase());
+            outer = candidate_indent;
+        }
+    }
+    ancestors
+}
+
+fn dangerous_capability_add(text: &Text, line: usize, code: &str, m: regex::Match<'_>) -> bool {
+    let matched = m.as_str().to_ascii_lowercase();
+    let compose = matched.contains("cap_add");
+    if !compose {
+        let indent = code.len() - code.trim_start().len();
+        let ancestors = yaml_ancestors(text, line, indent);
+        let prefix = code[..m.start()].to_ascii_lowercase();
+        let under_capabilities = prefix.contains("capabilities")
+            || ancestors.first().is_some_and(|key| key == "capabilities");
+        let under_security_context = prefix.contains("securitycontext")
+            || ancestors.iter().any(|key| key == "securitycontext");
+        if !under_capabilities || !under_security_context {
+            return false;
+        }
+    }
+
+    let value = yaml_inline_value(code, m.end());
+    if !value.is_empty() {
+        return DANGEROUS_CAPABILITY.is_match(value);
+    }
+
+    let indent = code.len() - code.trim_start().len();
+    for n in line + 1..=text.src.lines().count() {
+        let child = text.line(n);
+        let child_code = &child[..yaml_comment_start(child).unwrap_or(child.len())];
+        if child_code.trim().is_empty() {
+            continue;
+        }
+        let child_indent = child_code.len() - child_code.trim_start().len();
+        if child_indent <= indent {
+            break;
+        }
+        let Some(item) = child_code.trim_start().strip_prefix('-') else {
+            continue;
+        };
+        if DANGEROUS_CAPABILITY.is_match(item.trim()) {
+            return true;
+        }
+    }
+    false
 }
 
 enum ShellFrame {
@@ -1632,7 +1736,10 @@ pub fn keep(file: &FileInfo, text: &Text, f: &Finding, hcl: &mut HclWalk) -> boo
             rule.captures_iter(code).any(|caps| {
                 let options_ok = caps.name("options").is_none() || workflow(file);
                 let m = caps.get(0).expect("group 0 always matches");
-                options_ok && !layout.in_quotes(start + m.start())
+                let capability_ok = caps
+                    .name("capability_add")
+                    .is_none_or(|_| dangerous_capability_add(text, f.line, code, m));
+                options_ok && capability_ok && !layout.in_quotes(start + m.start())
             })
         }
         "config.tf-open-ingress" => {

@@ -442,6 +442,59 @@ fn a6_11_privileged_and_host_access_in_every_yaml_spelling() {
 }
 
 #[test]
+fn privileged_container_reports_dangerous_compose_cap_add() {
+    let compose = concat!(
+        "services:\n",
+        "  sys-admin:\n",
+        "    cap_add: [SYS_ADMIN]\n",
+        "  all:\n",
+        "    cap_add: [ALL]\n",
+        "  normalized:\n",
+        "    cap_add: [cap_sys_admin]\n",
+        "  safe:\n",
+        "    cap_add: [NET_BIND_SERVICE, CHOWN]\n",
+        "    cap_drop: [ALL]\n",
+    );
+    let found = scan(&[("docker-compose.yml", compose)]);
+    assert_eq!(
+        only(&found, "privileged-container"),
+        [
+            "docker-compose.yml:3",
+            "docker-compose.yml:5",
+            "docker-compose.yml:7"
+        ],
+        "{found:?}"
+    );
+}
+
+#[test]
+fn privileged_container_reports_dangerous_kubernetes_capability_add() {
+    let kubernetes = concat!(
+        "spec:\n",
+        "  containers:\n",
+        "    - name: sys-admin\n",
+        "      securityContext:\n",
+        "        capabilities:\n",
+        "          add: [\"SYS_ADMIN\"]\n",
+        "    - name: all\n",
+        "      securityContext:\n",
+        "        capabilities:\n",
+        "          add: [\"ALL\"]\n",
+        "    - name: safe\n",
+        "      securityContext:\n",
+        "        capabilities:\n",
+        "          add: [\"NET_BIND_SERVICE\", \"CHOWN\"]\n",
+        "          drop: [\"ALL\"]\n",
+    );
+    let found = scan(&[("deployment.yaml", kubernetes)]);
+    assert_eq!(
+        only(&found, "privileged-container"),
+        ["deployment.yaml:6", "deployment.yaml:10"],
+        "{found:?}"
+    );
+}
+
+#[test]
 fn a6_12_quoted_uses_and_a_longer_ref_name() {
     let wf = concat!(
         "on: push\n",
