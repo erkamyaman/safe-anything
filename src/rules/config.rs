@@ -694,6 +694,7 @@ fn yaml_inline_value(line: &str, start: usize) -> &str {
 }
 
 const CAPABILITY_REACH: usize = 1000;
+const CAPABILITY_FLOW_LINES: usize = 100;
 const CAPABILITY_BYTES: usize = 4096;
 
 fn char_floor(code: &str, at: usize) -> usize {
@@ -726,7 +727,7 @@ fn yaml_value(text: &Text, line: usize, code: &str, start: usize) -> String {
     let mut value = yaml_inline_value(code, start).to_string();
     let (mut depth, mut quote) = (0, None);
     yaml_flow_scan(&value, &mut depth, &mut quote);
-    for n in line + 1..=text.starts.len().min(line + CAPABILITY_REACH) {
+    for n in line + 1..=text.starts.len().min(line + CAPABILITY_FLOW_LINES) {
         if depth == 0 {
             break;
         }
