@@ -303,6 +303,22 @@ fn host_settings_quoted_in_a_long_line_are_judged_in_one_pass() {
 }
 
 #[test]
+fn unclosed_capability_lists_do_not_stall_the_scan() {
+    let yaml = format!(
+        "services:\n  a:\n{}",
+        "    cap_add: [CHOWN,\n".repeat(5_000)
+    );
+    let start = Instant::now();
+    let found = scan(&[("docker-compose.yml", &yaml)]);
+    assert!(only(&found, "privileged-container").is_empty(), "{found:?}");
+    assert!(
+        start.elapsed().as_secs() < 10,
+        "scan took {:?}",
+        start.elapsed()
+    );
+}
+
+#[test]
 fn a6_9_terraform_open_ingress_reads_the_hcl_around_the_key() {
     let tf = concat!(
         "resource \"aws_security_group\" \"a\" {\n",

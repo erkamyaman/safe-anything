@@ -693,43 +693,49 @@ fn yaml_inline_value(line: &str, start: usize) -> &str {
     line[start..at].trim()
 }
 
-fn yaml_flow_is_open(value: &str) -> bool {
+const CAPABILITY_REACH: usize = 1000;
+const CAPABILITY_BYTES: usize = 4096;
+
+fn char_floor(code: &str, at: usize) -> usize {
+    (0..=at)
+        .rev()
+        .find(|&k| code.is_char_boundary(k))
+        .unwrap_or(0)
+}
+
+fn yaml_flow_scan(value: &str, depth: &mut usize, quote: &mut Option<u8>) {
     let bytes = value.as_bytes();
     let mut at = 0;
-    let mut depth = 0usize;
-    let mut quote = None;
     while let Some(&byte) = bytes.get(at) {
-        match quote {
-            Some(b'"') if byte == b'\\' => at += usize::from(at + 1 < bytes.len()),
-            Some(q) if byte == q => quote = None,
+        match *quote {
+            Some(b'"') if byte == b'\\' => at += 1,
+            Some(q) if byte == q => *quote = None,
             Some(_) => {}
             None => match byte {
-                b'"' | b'\'' => quote = Some(byte),
-                b'[' | b'{' => depth += 1,
-                b']' | b'}' if depth > 0 => depth -= 1,
+                b'"' | b'\'' => *quote = Some(byte),
+                b'[' | b'{' => *depth += 1,
+                b']' | b'}' => *depth = depth.saturating_sub(1),
                 _ => {}
             },
         }
         at += 1;
     }
-    depth > 0
 }
 
 fn yaml_value(text: &Text, line: usize, code: &str, start: usize) -> String {
     let mut value = yaml_inline_value(code, start).to_string();
-    if !yaml_flow_is_open(&value) {
-        return value;
-    }
-
-    for n in line + 1..=text.src.lines().count() {
-        let continuation = text.line(n);
-        let continuation =
-            &continuation[..yaml_comment_start(continuation).unwrap_or(continuation.len())];
-        value.push(' ');
-        value.push_str(continuation.trim());
-        if !yaml_flow_is_open(&value) {
+    let (mut depth, mut quote) = (0, None);
+    yaml_flow_scan(&value, &mut depth, &mut quote);
+    for n in line + 1..=text.starts.len().min(line + CAPABILITY_REACH) {
+        if depth == 0 {
             break;
         }
+        let continuation = text.line(n);
+        let continuation =
+            continuation[..yaml_comment_start(continuation).unwrap_or(continuation.len())].trim();
+        value.push(' ');
+        value.push_str(continuation);
+        yaml_flow_scan(continuation, &mut depth, &mut quote);
     }
     value
 }
@@ -759,7 +765,10 @@ fn yaml_line_key(line: &str) -> Option<&str> {
 fn yaml_ancestors(text: &Text, line: usize, indent: usize) -> Vec<String> {
     let mut ancestors = Vec::new();
     let mut outer = indent;
-    for n in (1..line).rev() {
+    for n in (1..line).rev().take(CAPABILITY_REACH) {
+        if outer == 0 {
+            break;
+        }
         let candidate = text.line(n);
         let code = &candidate[..yaml_comment_start(candidate).unwrap_or(candidate.len())];
         if code.trim().is_empty() {
@@ -783,7 +792,8 @@ fn dangerous_capability_add(text: &Text, line: usize, code: &str, m: regex::Matc
     if !compose {
         let indent = code.len() - code.trim_start().len();
         let ancestors = yaml_ancestors(text, line, indent);
-        let inline_keys = yaml_inline_keys(&code[..m.start()]);
+        let from = char_floor(code, m.start().saturating_sub(CAPABILITY_BYTES));
+        let inline_keys = yaml_inline_keys(&code[from..m.start()]);
         let under_capabilities = inline_keys.iter().any(|key| key == "capabilities")
             || ancestors.first().is_some_and(|key| key == "capabilities");
         let under_security_context = inline_keys.iter().any(|key| key == "securitycontext")
@@ -793,13 +803,14 @@ fn dangerous_capability_add(text: &Text, line: usize, code: &str, m: regex::Matc
         }
     }
 
-    let value = yaml_value(text, line, code, m.end());
+    let to = char_floor(code, code.len().min(m.end() + CAPABILITY_BYTES));
+    let value = yaml_value(text, line, &code[..to], m.end());
     if !value.is_empty() {
         return DANGEROUS_CAPABILITY.is_match(&value);
     }
 
     let indent = code.len() - code.trim_start().len();
-    for n in line + 1..=text.src.lines().count() {
+    for n in line + 1..=text.starts.len().min(line + CAPABILITY_REACH) {
         let child = text.line(n);
         let child_code = &child[..yaml_comment_start(child).unwrap_or(child.len())];
         if child_code.trim().is_empty() {
