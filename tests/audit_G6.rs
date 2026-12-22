@@ -495,6 +495,78 @@ fn privileged_container_reports_dangerous_kubernetes_capability_add() {
 }
 
 #[test]
+fn privileged_container_reads_indentless_capability_sequences() {
+    let yaml = concat!(
+        "services:\n",
+        "  compose:\n",
+        "    cap_add:\n",
+        "    - SYS_ADMIN\n",
+        "spec:\n",
+        "  containers:\n",
+        "  - securityContext:\n",
+        "      capabilities:\n",
+        "        add:\n",
+        "        - ALL\n",
+    );
+    let found = scan(&[("indentless.yaml", yaml)]);
+    assert_eq!(
+        only(&found, "privileged-container"),
+        ["indentless.yaml:3", "indentless.yaml:9"],
+        "{found:?}"
+    );
+}
+
+#[test]
+fn privileged_container_reads_multiline_flow_capability_sequences() {
+    let yaml = concat!(
+        "services:\n",
+        "  dangerous:\n",
+        "    cap_add: [\n",
+        "      NET_BIND_SERVICE,\n",
+        "      SYS_ADMIN\n",
+        "    ]\n",
+        "  safe:\n",
+        "    cap_add: [\n",
+        "      NET_BIND_SERVICE,\n",
+        "      CHOWN\n",
+        "    ]\n",
+        "  escaped-break:\n",
+        "    cap_add: [\"NET_BIND_SERVICE\\\n",
+        "      \", CHOWN]\n",
+        "spec:\n",
+        "  containers:\n",
+        "  - securityContext:\n",
+        "      capabilities:\n",
+        "        add: [\n",
+        "          NET_BIND_SERVICE,\n",
+        "          ALL\n",
+        "        ]\n",
+    );
+    let found = scan(&[("compose.yaml", yaml)]);
+    assert_eq!(
+        only(&found, "privileged-container"),
+        ["compose.yaml:3", "compose.yaml:19"],
+        "{found:?}"
+    );
+}
+
+#[test]
+fn privileged_container_requires_exact_enclosing_key_names() {
+    let yaml = concat!(
+        "# securityContext capabilities add: [ALL]\n",
+        "securityContextual: {capabilitiesExtra: {add: [ALL]}}\n",
+        "securityContext:\n",
+        "  capabilities-note: unrelated\n",
+        "  capabilities:\n",
+        "    add: [NET_BIND_SERVICE]\n",
+        "metadata:\n",
+        "  note: securityContext capabilities\n",
+    );
+    let found = scan(&[("unrelated.yaml", yaml)]);
+    assert!(only(&found, "privileged-container").is_empty(), "{found:?}");
+}
+
+#[test]
 fn a6_12_quoted_uses_and_a_longer_ref_name() {
     let wf = concat!(
         "on: push\n",

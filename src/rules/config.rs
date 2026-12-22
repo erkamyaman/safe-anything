@@ -654,10 +654,12 @@ static REMOTE_SCRIPT: LazyLock<Regex> = LazyLock::new(|| rule_regex("config.remo
 static PRIVILEGED: LazyLock<Regex> = LazyLock::new(|| rule_regex("config.privileged-container"));
 static HOST_ACCESS: LazyLock<Regex> = LazyLock::new(|| rule_regex("config.k8s-host-access"));
 static DANGEROUS_CAPABILITY: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r#"(?i)(?:^|[\[,\s])["']?(?:CAP_SYS_ADMIN|SYS_ADMIN|ALL)["']?(?:$|[\],\s])"#,
-    )
-    .unwrap()
+    Regex::new(r#"(?i)(?:^|[\[,\s])["']?(?:CAP_SYS_ADMIN|SYS_ADMIN|ALL)["']?(?:$|[\],\s])"#)
+        .unwrap()
+});
+static YAML_INLINE_KEY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?:^|[{,])\s*(?:-\s*)?(?:\"([^\"]*)\"|'([^']*)'|([^\"'{}\[\],:]+?))\s*:"#)
+        .unwrap()
 });
 
 fn rule_regex(id: &str) -> Regex {
@@ -675,7 +677,7 @@ fn yaml_inline_value(line: &str, start: usize) -> &str {
     let mut quote = None;
     while let Some(&byte) = bytes.get(at) {
         match quote {
-            Some(b'"') if byte == b'\\' => at += 1,
+            Some(b'"') if byte == b'\\' => at += usize::from(at + 1 < bytes.len()),
             Some(q) if byte == q => quote = None,
             Some(_) => {}
             None => match byte {
@@ -689,6 +691,58 @@ fn yaml_inline_value(line: &str, start: usize) -> &str {
         at += 1;
     }
     line[start..at].trim()
+}
+
+fn yaml_flow_is_open(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    let mut at = 0;
+    let mut depth = 0usize;
+    let mut quote = None;
+    while let Some(&byte) = bytes.get(at) {
+        match quote {
+            Some(b'"') if byte == b'\\' => at += usize::from(at + 1 < bytes.len()),
+            Some(q) if byte == q => quote = None,
+            Some(_) => {}
+            None => match byte {
+                b'"' | b'\'' => quote = Some(byte),
+                b'[' | b'{' => depth += 1,
+                b']' | b'}' if depth > 0 => depth -= 1,
+                _ => {}
+            },
+        }
+        at += 1;
+    }
+    depth > 0
+}
+
+fn yaml_value(text: &Text, line: usize, code: &str, start: usize) -> String {
+    let mut value = yaml_inline_value(code, start).to_string();
+    if !yaml_flow_is_open(&value) {
+        return value;
+    }
+
+    for n in line + 1..=text.src.lines().count() {
+        let continuation = text.line(n);
+        let continuation =
+            &continuation[..yaml_comment_start(continuation).unwrap_or(continuation.len())];
+        value.push(' ');
+        value.push_str(continuation.trim());
+        if !yaml_flow_is_open(&value) {
+            break;
+        }
+    }
+    value
+}
+
+fn yaml_inline_keys(prefix: &str) -> Vec<String> {
+    YAML_INLINE_KEY
+        .captures_iter(prefix)
+        .filter_map(|capture| {
+            (1..=3)
+                .find_map(|group| capture.get(group))
+                .map(|key| key.as_str().trim().to_ascii_lowercase())
+        })
+        .collect()
 }
 
 fn yaml_line_key(line: &str) -> Option<&str> {
@@ -729,19 +783,19 @@ fn dangerous_capability_add(text: &Text, line: usize, code: &str, m: regex::Matc
     if !compose {
         let indent = code.len() - code.trim_start().len();
         let ancestors = yaml_ancestors(text, line, indent);
-        let prefix = code[..m.start()].to_ascii_lowercase();
-        let under_capabilities = prefix.contains("capabilities")
+        let inline_keys = yaml_inline_keys(&code[..m.start()]);
+        let under_capabilities = inline_keys.iter().any(|key| key == "capabilities")
             || ancestors.first().is_some_and(|key| key == "capabilities");
-        let under_security_context = prefix.contains("securitycontext")
+        let under_security_context = inline_keys.iter().any(|key| key == "securitycontext")
             || ancestors.iter().any(|key| key == "securitycontext");
         if !under_capabilities || !under_security_context {
             return false;
         }
     }
 
-    let value = yaml_inline_value(code, m.end());
+    let value = yaml_value(text, line, code, m.end());
     if !value.is_empty() {
-        return DANGEROUS_CAPABILITY.is_match(value);
+        return DANGEROUS_CAPABILITY.is_match(&value);
     }
 
     let indent = code.len() - code.trim_start().len();
@@ -752,10 +806,13 @@ fn dangerous_capability_add(text: &Text, line: usize, code: &str, m: regex::Matc
             continue;
         }
         let child_indent = child_code.len() - child_code.trim_start().len();
-        if child_indent <= indent {
+        if child_indent < indent {
             break;
         }
         let Some(item) = child_code.trim_start().strip_prefix('-') else {
+            if child_indent == indent {
+                break;
+            }
             continue;
         };
         if DANGEROUS_CAPABILITY.is_match(item.trim()) {
