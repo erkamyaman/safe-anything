@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Code: `code.eval` now also reports `this.eval(...)`, the same call as `window.eval` and `global.eval`.
+  `self.eval` and `model.eval` stay quiet.
 - Config: `config.weak-tls-version` now also reads Terraform: a `min_tls_version`, `minimum_tls_version` or
   `minimum_protocol_version` set to an old version, such as `"TLS1_0"`, `"1.1"` or `"TLSv1.1_2016"`
   (#707 by @leninworld).

@@ -400,6 +400,7 @@ fn more_extensions_get_the_language_rules() {
         ),
         ("w.js", "window.eval(x);\n", "code.eval"),
         ("g.js", "globalThis.eval(x);\n", "code.eval"),
+        ("t.js", "this.eval(x);\n", "code.eval"),
     ];
     for (name, src, rule) in cases {
         let found = reported(&[(name, src)]);
