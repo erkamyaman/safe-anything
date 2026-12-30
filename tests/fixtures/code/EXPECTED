@@ -610,3 +610,5 @@ web/app.js:139 code.xss-inner-html
 web/app.js:140 code.xss-inner-html
 api/index.php:31 code.eval
 api/index.php:32 code.eval
+web/ang.html:1 code.xss-inner-html
+web/ang.html:2 code.xss-inner-html

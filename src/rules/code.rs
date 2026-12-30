@@ -372,6 +372,16 @@ pub static RULES: &[Rule] = &[
         "HTML is written from a variable; if it holds user input, scripts run in the page (XSS).",
         "Use textContent for text, or sanitize the HTML with a library such as DOMPurify first."
     ),
+    // Angular: `[innerHTML]="value"` renders raw HTML the way `innerHTML =` does.
+    rule!(
+        "code.xss-inner-html",
+        Medium,
+        js,
+        r#"\[\s*innerHTML\s*\]\s*="#,
+        Some(SANITIZER),
+        "HTML is written from a variable; if it holds user input, scripts run in the page (XSS).",
+        "Use textContent for text, or sanitize the HTML with a library such as DOMPurify first."
+    ),
     rule!(
         "code.xss-document-write",
         Medium,
