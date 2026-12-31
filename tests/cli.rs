@@ -978,3 +978,41 @@ fn help_shows_mcp_and_how_to_ignore() {
     assert!(out.contains("safe-anything:ignore"), "{out}");
     assert!(out.contains(".safe-anything-ignore"), "{out}");
 }
+
+#[cfg(unix)]
+#[test]
+fn incomplete_stderr_escapes_control_characters_in_paths() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = common::TempDir::new("stderr-clean");
+    let bad = dir.path().join("x\n::error::injected\x1b[31m.js");
+    std::fs::write(&bad, "const a = 1;\n").unwrap();
+    std::fs::set_permissions(&bad, std::fs::Permissions::from_mode(0o000)).unwrap();
+
+    let out = Command::new(env!("CARGO_BIN_EXE_safe-anything"))
+        .args([
+            dir.path().to_str().unwrap(),
+            "--offline",
+            "--json",
+            "--fail-on",
+            "never",
+        ])
+        .env("NO_COLOR", "1")
+        .output()
+        .unwrap();
+
+    let _ = std::fs::set_permissions(&bad, std::fs::Permissions::from_mode(0o600));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    // When running as root (chmod 000 still readable), skip the permission-dependent assertion.
+    if !stderr.is_empty() {
+        assert!(!stderr.contains('\x1b'), "raw ESC in stderr: {stderr:?}");
+        assert!(
+            !stderr.lines().any(|l| l.starts_with("::")),
+            "injected workflow command line in stderr: {stderr:?}"
+        );
+        assert!(
+            stderr.contains("\\u{a}::error::injected\\u{1b}"),
+            "{stderr}"
+        );
+    }
+}

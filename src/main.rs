@@ -460,7 +460,7 @@ fn main() -> ExitCode {
             eprintln!(
                 "error: not writing {}: the scan did not finish, so the baseline would leave findings out: {}.{hint}",
                 file.display(),
-                incomplete.join("; ")
+                report::clean(&incomplete.join("; "))
             );
             return ExitCode::from(2);
         }
@@ -543,7 +543,7 @@ fn main() -> ExitCode {
         if cli.json || cli.sarif {
             eprintln!(
                 "{level}: the scan did not finish: {}.",
-                incomplete.join("; ")
+                report::clean(&incomplete.join("; "))
             );
         }
         if fail_on.is_some() {

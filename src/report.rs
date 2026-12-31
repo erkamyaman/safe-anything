@@ -10,7 +10,7 @@ pub struct Style {
 /// Text from scanned files (paths, snippets, advisory summaries) with control characters
 /// written out as `\u{1b}`, so a file cannot send escape sequences to the terminal or
 /// start a line of its own, such as a `::error` workflow command in a GitHub Actions log.
-fn clean(s: &str) -> Cow<'_, str> {
+pub fn clean(s: &str) -> Cow<'_, str> {
     if !s.chars().any(|c| c.is_control() && c != '\t') {
         return Cow::Borrowed(s);
     }

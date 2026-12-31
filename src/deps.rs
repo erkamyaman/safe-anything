@@ -513,7 +513,14 @@ fn toml_packages(file: &FileInfo, text: &str, eco: &str, need_source: bool) -> V
                 } else if let Some(v) = l.strip_prefix("source = ") {
                     p.registry = registry_source(v);
                     p.local |= !p.registry;
-                } else if ["editable =", "virtual =", "path =", "git =", "url ="]
+                } else if let Some(v) = l
+                    .strip_prefix("editable =")
+                    .or_else(|| l.strip_prefix("virtual ="))
+                {
+                    if v.split('#').next().unwrap_or("").trim() == "true" {
+                        p.local = true;
+                    }
+                } else if ["path =", "git =", "url ="]
                     .iter()
                     .any(|key| l.starts_with(key))
                 {
@@ -597,6 +604,7 @@ fn go_mod(file: &FileInfo, text: &str) -> Vec<Package> {
                 block = "";
                 continue;
             }
+            [verb, "(", args @ .., ")"] if block.is_empty() => (*verb, args),
             [verb, args @ ..] if block.is_empty() => (*verb, args),
             args => (block, args),
         };
@@ -721,9 +729,11 @@ fn pipfile_lock(file: &FileInfo, text: &str) -> Vec<Package> {
         for (n, p) in map {
             let at = find_from(text, &mut cursor, &format!("\"{n}\""));
             // A git, path, file or editable entry is not fetched from PyPI.
-            let local = ["git", "path", "file", "editable"]
-                .iter()
-                .any(|k| p.get(k).is_some());
+            // Explicit `"editable": false` or `null` values still represent PyPI packages.
+            let local = ["git", "path", "file", "editable"].iter().any(|k| {
+                p.get(k)
+                    .is_some_and(|v| !v.is_null() && v.as_bool() != Some(false))
+            });
             if let (Some(v), false) = (p.get("version").and_then(Value::as_str), local) {
                 out.push(pkg(
                     "PyPI",
@@ -1314,6 +1324,19 @@ impl Advisories for OsvClient {
     }
 }
 
+/// An OSV advisory id is interpolated into `/vulns/{id}`; reject anything that could
+/// traverse path segments, inject a query/fragment, or smuggle control characters.
+fn is_valid_advisory_id(id: &str) -> bool {
+    !id.is_empty()
+        && id != "."
+        && id != ".."
+        && !id.bytes().any(|b| {
+            matches!(b, b'/' | b'\\' | b'?' | b'#' | b'%')
+                || b.is_ascii_whitespace()
+                || b.is_ascii_control()
+        })
+}
+
 /// The advisory ids OSV lists for each package, by index into `packages`. The answer
 /// must hold one result per query: a short one would read as "no advisories".
 fn query_ids(
@@ -1359,11 +1382,16 @@ fn query_ids(
                     Some(Value::Array(vulns)) => vulns
                         .iter()
                         .map(|v| {
-                            v["id"]
+                            let id = v["id"]
                                 .as_str()
                                 .filter(|id| !id.is_empty())
-                                .map(String::from)
-                                .ok_or("OSV answer unreadable: an advisory in a result has no id")
+                                .ok_or("OSV answer unreadable: an advisory in a result has no id")?;
+                            if !is_valid_advisory_id(id) {
+                                return Err(
+                                    "OSV answer unreadable: an advisory id is not a valid path segment",
+                                );
+                            }
+                            Ok(id.to_string())
                         })
                         .collect::<Result<_, _>>()?,
                     Some(_) => {
@@ -3182,5 +3210,121 @@ require j.k/m v1.0.0
             settled(vec![("A-1", git_and_eco), ("B-1", mixed)]),
             [some("2.1.0"), some("2.1.0")]
         );
+    }
+
+    #[test]
+    fn pipfile_lock_keeps_packages_with_editable_false_or_null_local_fields() {
+        let f = FileInfo::new("Pipfile.lock");
+        let text = r#"{
+            "default": {
+                "requests": {"version": "==2.31.0", "editable": false, "git": null, "path": null},
+                "local-pkg": {"version": "==0.1.0", "editable": true, "path": "./local"},
+                "git-pkg": {"version": "==0.2.0", "git": "https://example.com/repo.git"}
+            }
+        }"#;
+        let pkgs = parse_lockfile(&f, text);
+        let names: Vec<(&str, &str)> = pkgs
+            .iter()
+            .map(|p| (p.name.as_str(), p.version.as_str()))
+            .collect();
+        assert_eq!(names, [("requests", "2.31.0")]);
+    }
+
+    #[test]
+    fn toml_packages_keeps_packages_with_editable_or_virtual_false() {
+        let f = FileInfo::new("pdm.lock");
+        let text = "\
+[[package]]
+name = \"flask\"
+version = \"3.0.0\"
+editable = false
+virtual = false
+
+[[package]]
+name = \"local-ed\"
+version = \"0.1.0\"
+editable = true
+
+[[package]]
+name = \"local-virt\"
+version = \"0.2.0\"
+virtual = true # workspace root
+";
+        let pkgs = parse_lockfile(&f, text);
+        let names: Vec<(&str, &str)> = pkgs
+            .iter()
+            .map(|p| (p.name.as_str(), p.version.as_str()))
+            .collect();
+        assert_eq!(names, [("flask", "3.0.0")]);
+    }
+
+    #[test]
+    fn go_mod_parses_single_line_parenthesized_directives() {
+        let f = FileInfo::new("go.mod");
+        let text = "\
+module example.com/app
+
+require (example.com/foo v1.2.3)
+replace (example.com/foo v1.2.3 => example.com/bar v1.2.4)
+require (example.com/baz v2.0.0)
+";
+        let pkgs = parse_lockfile(&f, text);
+        let names: Vec<(&str, &str)> = pkgs
+            .iter()
+            .map(|p| (p.name.as_str(), p.version.as_str()))
+            .collect();
+        assert_eq!(
+            names,
+            [("example.com/bar", "1.2.4"), ("example.com/baz", "2.0.0")]
+        );
+    }
+
+    #[test]
+    fn advisory_ids_with_path_or_query_characters_are_rejected() {
+        struct RejectGet;
+        impl Transport for RejectGet {
+            fn post(&self, _path: &str, _body: &Value) -> Result<Value, Fail> {
+                unreachable!()
+            }
+            fn get(&self, path: &str) -> Result<Value, Fail> {
+                panic!("unexpected GET for invalid advisory id: {path}");
+            }
+            fn pause(&self, _retries: u32) {}
+        }
+
+        struct BadIdTransport(&'static str);
+        impl Transport for BadIdTransport {
+            fn post(&self, _path: &str, _body: &Value) -> Result<Value, Fail> {
+                Ok(json!({ "results": [{ "vulns": [{ "id": self.0 }] }] }))
+            }
+            fn get(&self, path: &str) -> Result<Value, Fail> {
+                RejectGet.get(path)
+            }
+            fn pause(&self, _retries: u32) {}
+        }
+
+        let pkgs = vec![Package {
+            ecosystem: "npm".into(),
+            name: "lodash".into(),
+            version: "4.17.20".into(),
+            path: "package-lock.json".into(),
+            line: 1,
+        }];
+        for bad in [
+            "../other",
+            "GHSA-1/../../secret",
+            "GHSA-1?extra=1",
+            "GHSA-1#frag",
+            "GHSA-1%2f2",
+            "..",
+            ".",
+            "GHSA 1",
+        ] {
+            let err = lookup_with(&BadIdTransport(bad), &pkgs).unwrap_err();
+            assert!(
+                err.contains("not a valid path segment"),
+                "expected rejection for {bad:?}, got: {err}"
+            );
+        }
     }
 }

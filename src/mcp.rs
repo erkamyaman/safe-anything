@@ -7,6 +7,63 @@ use crate::{Options, Severity};
 
 const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
+/// Maximum byte length of a single JSON-RPC request line read from stdin.
+const MAX_LINE_BYTES: usize = 1024 * 1024;
+
+enum LineRead {
+    Eof,
+    Line,
+    TooLong,
+}
+
+/// Reads one `\n`-terminated line into `buf`, capping memory at `max_bytes`.
+/// When a line exceeds `max_bytes`, the rest of that line is drained up to `\n`
+/// (or EOF) so the stream stays synchronized for the next message.
+fn read_line_bounded<R: BufRead>(
+    reader: &mut R,
+    buf: &mut Vec<u8>,
+    max_bytes: usize,
+) -> std::io::Result<LineRead> {
+    buf.clear();
+    let mut too_long = false;
+    let mut any_bytes = false;
+    loop {
+        let available = reader.fill_buf()?;
+        if available.is_empty() {
+            return Ok(if !any_bytes {
+                LineRead::Eof
+            } else if too_long {
+                buf.clear();
+                LineRead::TooLong
+            } else {
+                LineRead::Line
+            });
+        }
+        any_bytes = true;
+        let (chunk, found_nl) = match available.iter().position(|&b| b == b'\n') {
+            Some(pos) => (&available[..=pos], true),
+            None => (available, false),
+        };
+        if !too_long {
+            if buf.len().saturating_add(chunk.len()) > max_bytes {
+                too_long = true;
+                buf.clear();
+            } else {
+                buf.extend_from_slice(chunk);
+            }
+        }
+        let consumed = chunk.len();
+        reader.consume(consumed);
+        if found_nl {
+            return Ok(if too_long {
+                LineRead::TooLong
+            } else {
+                LineRead::Line
+            });
+        }
+    }
+}
+
 fn failure(id: Value, code: i32, message: &str) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}})
 }
@@ -73,25 +130,38 @@ fn handle(msg: &Value, offline: bool) -> Option<Value> {
 }
 
 pub fn serve(offline: bool) -> std::io::Result<()> {
-    let mut stdin = std::io::stdin().lock();
-    let mut stdout = std::io::stdout();
+    let stdin = std::io::stdin().lock();
+    let stdout = std::io::stdout();
+    serve_io(stdin, stdout, offline, MAX_LINE_BYTES)
+}
+
+fn serve_io<R: BufRead, W: Write>(
+    mut reader: R,
+    mut writer: W,
+    offline: bool,
+    max_line_bytes: usize,
+) -> std::io::Result<()> {
     let mut line = Vec::new();
     loop {
-        line.clear();
-        if stdin.read_until(b'\n', &mut line)? == 0 {
-            return Ok(());
-        }
-        let reply = match std::str::from_utf8(&line) {
-            Ok(text) if text.trim().is_empty() => continue,
-            Ok(text) => match serde_json::from_str::<Value>(text) {
-                Ok(msg) => handle(&msg, offline),
+        let reply = match read_line_bounded(&mut reader, &mut line, max_line_bytes)? {
+            LineRead::Eof => return Ok(()),
+            LineRead::TooLong => Some(failure(
+                Value::Null,
+                -32600,
+                "invalid request: message too large",
+            )),
+            LineRead::Line => match std::str::from_utf8(&line) {
+                Ok(text) if text.trim().is_empty() => continue,
+                Ok(text) => match serde_json::from_str::<Value>(text) {
+                    Ok(msg) => handle(&msg, offline),
+                    Err(_) => Some(failure(Value::Null, -32700, "parse error")),
+                },
                 Err(_) => Some(failure(Value::Null, -32700, "parse error")),
             },
-            Err(_) => Some(failure(Value::Null, -32700, "parse error")),
         };
         if let Some(reply) = reply {
-            writeln!(stdout, "{reply}")?;
-            stdout.flush()?;
+            writeln!(writer, "{reply}")?;
+            writer.flush()?;
         }
     }
 }
@@ -453,5 +523,32 @@ mod tests {
             assert_eq!(report["dependency_check"]["status"], "skipped", "{value}");
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn oversized_mcp_line_returns_error_and_keeps_stream_synchronized() {
+        let huge = format!(
+            "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"pad\":\"{}\"}}\n\
+             {{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}}\n",
+            "a".repeat(256)
+        );
+        let mut out = Vec::new();
+        serve_io(huge.as_bytes(), &mut out, true, 128).unwrap();
+        let text = String::from_utf8(out).unwrap();
+        let replies: Vec<Value> = text
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(replies.len(), 2, "{text}");
+        assert_eq!(replies[0]["id"], Value::Null);
+        assert_eq!(replies[0]["error"]["code"], -32600);
+        assert!(
+            replies[0]["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("too large")
+        );
+        assert_eq!(replies[1]["id"], 2);
+        assert_eq!(replies[1]["result"], json!({}));
     }
 }
