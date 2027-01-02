@@ -7,14 +7,18 @@ fn check(family: &str) {
 }
 
 fn check_with(family: &str, options: safe_anything::Options, packages: Option<usize>) {
-    let root = common::fixtures().join(family);
+    check_root(&common::fixtures().join(family), options, packages);
+}
+
+/// Scans the fixture folder `root` and compares the findings with its `EXPECTED` file.
+fn check_root(root: &std::path::Path, options: safe_anything::Options, packages: Option<usize>) {
     let expected: BTreeSet<String> = std::fs::read_to_string(root.join("EXPECTED"))
         .unwrap()
         .lines()
         .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
         .map(|l| l.trim().to_string())
         .collect();
-    let report = safe_anything::scan(&root, &options).unwrap();
+    let report = safe_anything::scan(root, &options).unwrap();
     assert!(
         report.files_scanned > 0,
         "no file of {} was scanned: an ignore file above the temp dir may hide them",
@@ -547,6 +551,38 @@ fn mobile() {
 #[test]
 fn config() {
     check("config");
+}
+
+/// Copies `from` to `to` with each `\n` of a text file written as `\r\n`, as git's
+/// `core.autocrlf` (the default of Git for Windows) checks files out.
+fn copy_as_crlf(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_as_crlf(&entry.path(), &target);
+            continue;
+        }
+        let bytes = std::fs::read(entry.path()).unwrap();
+        match String::from_utf8(bytes) {
+            Ok(text) => {
+                let crlf = text.replace("\r\n", "\n").replace('\n', "\r\n");
+                std::fs::write(&target, crlf).unwrap();
+            }
+            Err(e) => std::fs::write(&target, e.into_bytes()).unwrap(),
+        }
+    }
+}
+
+/// A Windows checkout has the same findings as the fixtures with Unix line endings.
+#[test]
+fn crlf_files_have_the_same_findings() {
+    for family in ["agent", "code", "config", "mobile", "secrets"] {
+        let dir = common::TempDir::new(&format!("crlf-{family}"));
+        copy_as_crlf(&common::fixtures().join(family), dir.path());
+        check_root(dir.path(), safe_anything::Options::offline(), None);
+    }
 }
 
 #[test]

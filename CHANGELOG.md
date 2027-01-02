@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Scan: files with Windows line endings (`\r\n`, as Git for Windows checks files out by default) now get the same findings as with `\n`. Before, `mobile.webview-file-access` missed a bare `allowUniversalAccessFromFileURLs` at the end of a line, `secret.env-example-value` reported a masked `PASSWORD=****` value, and `code.sql-injection` reported a JavaScript template that a `\` line continuation joins into `SELECT idFROM`.
 - Code: `code.ssrf` now also reports `fetch(request.query...)` and `axios.get(request.params...)`, the Express `request` name. `fetch(req.query...)` already counted. A fixed URL stays quiet. So does a method of your own that is called `fetch`, such as `users.fetch(req.params.id)`.
 - Code: `code.path-traversal` now also reports `readFile(request.query...)` and `sendFile(request.params...)`. `req.query` already counted. A fixed path stays quiet. So does a method of your own that is called `download`, such as `files.download(req.params.id)`; `res.download(...)` still counts.
 - Code: `code.ssrf` now also reports `requests.get(request.data[...])`. Flask `request.data` is the raw body; `request.args` already counted. A fixed URL stays quiet.
