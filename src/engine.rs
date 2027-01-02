@@ -95,16 +95,24 @@ fn read_text(path: &Path, len: u64, max: u64) -> std::io::Result<Contents> {
 
 /// The text of a file: UTF-16 with a byte order mark is decoded, a UTF-8 byte order mark is
 /// dropped so it cannot hide the first line from a rule that anchors on the line start.
+/// Windows line endings become `\n`, as a checkout with git's `core.autocrlf` (the default of
+/// Git for Windows) has them in every file: rules that end a match at the end of a line or read
+/// a line continuation would otherwise see a `\r` there. Lines keep their numbers.
 fn decode(bytes: &[u8]) -> Cow<'_, str> {
     let utf16 = |from: fn([u8; 2]) -> u16| {
         let (pairs, _) = bytes[2..].as_chunks::<2>();
         let units: Vec<u16> = pairs.iter().map(|&c| from(c)).collect();
         Cow::Owned(String::from_utf16_lossy(&units))
     };
-    match bytes {
+    let text = match bytes {
         [0xFF, 0xFE, ..] => utf16(u16::from_le_bytes),
         [0xFE, 0xFF, ..] => utf16(u16::from_be_bytes),
         _ => String::from_utf8_lossy(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes)),
+    };
+    if text.contains("\r\n") {
+        Cow::Owned(text.replace("\r\n", "\n"))
+    } else {
+        text
     }
 }
 
@@ -529,6 +537,15 @@ mod tests {
         assert_eq!(decode(b"\xFF\xFEK\0\x3D"), "K");
         assert_eq!(decode(b"\xFF\xFE\x00\xD8"), "\u{fffd}");
         assert_eq!(decode(b""), "");
+    }
+
+    #[test]
+    fn decode_turns_windows_line_endings_into_newlines() {
+        assert_eq!(decode(b"A=1\r\nB=2\r\n"), "A=1\nB=2\n");
+        assert_eq!(decode(b"\xEF\xBB\xBFA=1\r\nB=2"), "A=1\nB=2");
+        assert_eq!(decode(b"\xFF\xFEA\0\r\0\n\0B\0"), "A\nB");
+        // A lone `\r` is not a line ending and stays.
+        assert_eq!(decode(b"A\rB\n"), "A\rB\n");
     }
 
     #[test]
