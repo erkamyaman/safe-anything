@@ -649,3 +649,30 @@ fn a6_13_dockerfile_names_and_secret_env_forms() {
         ["Dockerfile-prod:1", "Dockerfile_dev:1"]
     );
 }
+
+#[test]
+fn container_unconfined_reads_the_key_that_owns_the_type() {
+    let yaml = concat!(
+        "a:\n",
+        "  seccompProfile: {\n",
+        "    type: Unconfined\n",
+        "  }\n",
+        "b: {\"appArmorProfile\": {\"type\": \"Unconfined\"}}\n",
+        "c: {seccompProfile: {localhostProfile: '', type: Unconfined}}\n",
+        "d:\n",
+        "  seccompProfile:\n",
+        "    type: RuntimeDefault\n",
+        "  mode:\n",
+        "    type: Unconfined\n",
+        "e: {seccompProfile: {type: RuntimeDefault}, type: Unconfined}\n",
+        "f: [\n",
+        "  'seccomp=unconfined',\n",
+        "  apparmor:unconfined-custom\n",
+        "]\n",
+    );
+    let found = scan(&[("a.yaml", yaml)]);
+    assert_eq!(
+        only(&found, "container-unconfined"),
+        ["a.yaml:3", "a.yaml:5", "a.yaml:6", "a.yaml:14"]
+    );
+}

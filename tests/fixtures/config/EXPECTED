@@ -200,3 +200,8 @@ infra/tls.tf:62 config.weak-tls-version
 infra/tls.tf:66 config.weak-tls-version
 infra/tls.tf:70 config.weak-tls-version
 infra/tls.tf:75 config.weak-tls-version
+docker-compose.yml:81 config.container-unconfined
+docker-compose.yml:82 config.container-unconfined
+docker-compose.yml:86 config.container-unconfined
+k8s/deploy.yaml:30 config.container-unconfined
+k8s/deploy.yaml:33 config.container-unconfined

@@ -540,6 +540,17 @@ pub static RULES: &[Rule] = &[
         "Remove the socket mount. If a tool needs the API, use a socket proxy that allows only the calls it needs, or rootless mode."
     ),
     rule!(
+        "config.container-unconfined",
+        Medium,
+        yaml,
+        // A Compose `security_opt` item, or a Kubernetes profile's `type: Unconfined`, which `keep`
+        // only accepts under `seccompProfile` or `appArmorProfile`.
+        r#"(?m)(?:(?:^[ \t]*(?:-[ \t]+)?|[\[,][ \t]*)["']?(?:seccomp|apparmor)[:=]unconfined["']?|(?P<profile_type>(?:^[ \t]*|[{,][ \t]*)["']?type["']?[ \t]*:[ \t]*["']?Unconfined["']?))(?:[ \t]*[,\]}]|[ \t]+#|[ \t]*\r?$)"#,
+        None,
+        "A container runs without its seccomp or AppArmor profile, so system calls and file access the profile would block are allowed.",
+        "Remove unconfined to get the default profile (type: RuntimeDefault in Kubernetes), or use a custom profile that allows only what the workload needs."
+    ),
+    rule!(
         "config.tf-open-ingress",
         Medium,
         terraform,
@@ -685,6 +696,7 @@ static GHA_OUTSIDE: LazyLock<Regex> = LazyLock::new(|| {
 static REMOTE_SCRIPT: LazyLock<Regex> = LazyLock::new(|| rule_regex("config.remote-script"));
 static PRIVILEGED: LazyLock<Regex> = LazyLock::new(|| rule_regex("config.privileged-container"));
 static HOST_ACCESS: LazyLock<Regex> = LazyLock::new(|| rule_regex("config.k8s-host-access"));
+static UNCONFINED: LazyLock<Regex> = LazyLock::new(|| rule_regex("config.container-unconfined"));
 static DANGEROUS_CAPABILITY: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?i)(?:^|[\[,\s])["']?(?:CAP_SYS_ADMIN|SYS_ADMIN|ALL)["']?(?:$|[\],\s])"#)
         .unwrap()
@@ -817,6 +829,31 @@ fn yaml_ancestors(text: &Text, line: usize, indent: usize) -> Vec<String> {
         }
     }
     ancestors
+}
+
+/// Whether the `type:` at `m` belongs to a `seccompProfile` or `appArmorProfile`: the key before the
+/// `{` that is open there, or the key above when the line has none.
+fn security_profile_type(text: &Text, line: usize, code: &str, m: regex::Match<'_>) -> bool {
+    let from = char_floor(code, m.start().saturating_sub(CAPABILITY_BYTES));
+    let before = &code[from..=m.start()];
+    let mut closed = 0usize;
+    let open = before.rfind(|c| match c {
+        '}' => {
+            closed += 1;
+            false
+        }
+        '{' if closed > 0 => {
+            closed -= 1;
+            false
+        }
+        c => c == '{',
+    });
+    let inline = open.and_then(|at| yaml_inline_keys(&before[..at]).pop());
+    let owner = inline.or_else(|| {
+        let indent = code.len() - code.trim_start().len();
+        yaml_ancestors(text, line, indent).into_iter().next()
+    });
+    owner.is_some_and(|key| key == "seccompprofile" || key == "apparmorprofile")
 }
 
 fn dangerous_capability_add(text: &Text, line: usize, code: &str, m: regex::Match<'_>) -> bool {
@@ -1816,12 +1853,14 @@ pub fn keep(file: &FileInfo, text: &Text, f: &Finding, hcl: &mut HclWalk) -> boo
                 quote.is_some_and(|quote| gives_outside_text(&text.src[at + open.len()..], quote))
             })
         }
-        "config.privileged-container" | "config.k8s-host-access" => {
+        "config.privileged-container"
+        | "config.k8s-host-access"
+        | "config.container-unconfined" => {
             let line = text.line(f.line);
-            let rule = if f.rule == "config.privileged-container" {
-                &PRIVILEGED
-            } else {
-                &HOST_ACCESS
+            let rule = match f.rule.as_str() {
+                "config.privileged-container" => &PRIVILEGED,
+                "config.k8s-host-access" => &HOST_ACCESS,
+                _ => &UNCONFINED,
             };
             let start = text.line_start(f.line);
             let layout = hcl
@@ -1844,7 +1883,10 @@ pub fn keep(file: &FileInfo, text: &Text, f: &Finding, hcl: &mut HclWalk) -> boo
                 let capability_ok = caps
                     .name("capability_add")
                     .is_none_or(|_| dangerous_capability_add(text, f.line, code, m));
-                options_ok && capability_ok && !layout.in_quotes(start + m.start())
+                let profile_ok = caps
+                    .name("profile_type")
+                    .is_none_or(|_| security_profile_type(text, f.line, code, m));
+                options_ok && capability_ok && profile_ok && !layout.in_quotes(start + m.start())
             })
         }
         "config.tf-open-ingress" => {

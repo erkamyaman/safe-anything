@@ -74,3 +74,14 @@ services:
       " # {ipc: host}
   anchor-hyphen: {image: busybox, labels: {note: &note-id 'a # b'}, privileged: true}
   verbatim-tag: {image: busybox, command: !<tag:yaml.org,2002:str> "echo # x", pid: host} # done
+  unconfined:
+    image: busybox
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:unconfined
+      - "apparmor=unconfined" # needs ptrace
+      # - seccomp:unconfined
+      - seccomp:./profile.json
+      - apparmor:docker-default
+  unconfined-flow: {image: busybox, security_opt: [no-new-privileges:true, seccomp=unconfined]}
+  unconfined-text: {image: busybox, command: "echo [seccomp:unconfined]"} # [seccomp:unconfined]
